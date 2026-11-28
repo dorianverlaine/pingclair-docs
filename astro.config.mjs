@@ -48,8 +48,8 @@ export default defineConfig({
 					tag: 'script',
 					attrs: {
 						src: 'https://static.cloudflareinsights.com/beacon.min.js',
-						defer: true,
-						'data-cf-beacon': '{"token":"c88a10e58139494eb5f510dbe382783d"}',
+						type: 'module',
+						'data-cf-beacon': '{"token":"1b11ea7c3e4442a99a67e75f4d553c08"}',
 					},
 				},
 			],
