@@ -35,9 +35,24 @@ export default defineConfig({
 				replacesTitle: true,
 			},
 			favicon: '/favicon.png',
-			// WebMCP tools for browsers that expose `navigator.modelContext`.
-			// The script itself feature-detects and does nothing elsewhere.
-			head: [{ tag: 'script', attrs: { src: '/webmcp.js', type: 'module' } }],
+			// Two scripts ride in the built page rather than at the edge. WebMCP
+			// feature-detects and does nothing where the browser has no
+			// `navigator.modelContext`. The analytics beacon is here because this
+			// Worker runs before the asset server (`run_worker_first`), so
+			// Cloudflare's automatic Web Analytics injection never reaches the HTML
+			// it serves — without this the dashboard under-reports page views by an
+			// order of magnitude.
+			head: [
+				{ tag: 'script', attrs: { src: '/webmcp.js', type: 'module' } },
+				{
+					tag: 'script',
+					attrs: {
+						src: 'https://static.cloudflareinsights.com/beacon.min.js',
+						defer: true,
+						'data-cf-beacon': '{"token":"c88a10e58139494eb5f510dbe382783d"}',
+					},
+				},
+			],
 			customCss: ['./src/styles/theme.css'],
 			components: {
 				// Adds rel="alternate" links for the .txt and .md twins of each
