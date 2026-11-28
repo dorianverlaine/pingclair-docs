@@ -49,6 +49,15 @@
 		'Liberation Mono', 'Courier New', 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei',
 		monospace;
 
+	/*
+	 * SF's tracking values are Latin metrics. Traditional Chinese uses
+	 * PingFang's native fit, so the same negative tracking reads compressed.
+	 */
+	--pc-tracking-body: -0.022em;
+	--pc-tracking-h1: -0.009em;
+	--pc-tracking-h2: 0.004em;
+	--pc-tracking-h3: 0.009em;
+
 	/* Type scale, measured on the reference: 17px body, 40px page title. */
 	--sl-text-xs: 0.75rem; /* 12px */
 	--sl-text-sm: 0.875rem; /* 14px */
@@ -134,6 +143,10 @@
 	--sl-text-h4: 1.0625rem; /* 17px */
 	--sl-text-h5: 1rem; /* 16px */
 	--sl-text-5xl: 2.25rem; /* the splash hero title */
+	--pc-tracking-body: normal;
+	--pc-tracking-h1: normal;
+	--pc-tracking-h2: normal;
+	--pc-tracking-h3: normal;
 }
 
 :root[data-theme='light'] {
@@ -175,8 +188,7 @@
 body {
 	-webkit-font-smoothing: antialiased;
 	-moz-osx-font-smoothing: grayscale;
-	/* SF Pro Text's tracking at 17px, as on the reference. */
-	letter-spacing: -0.022em;
+	letter-spacing: var(--pc-tracking-body);
 }
 
 /*
@@ -191,19 +203,19 @@ h2 {
 
 h1 {
 	font-weight: 700;
-	letter-spacing: -0.009em;
+	letter-spacing: var(--pc-tracking-h1);
 }
 
 h2 {
 	font-weight: 600;
-	letter-spacing: 0.004em;
+	letter-spacing: var(--pc-tracking-h2);
 }
 
 .sl-markdown-content h3,
 .sl-markdown-content h4,
 .sl-markdown-content h5 {
 	font-weight: 600;
-	letter-spacing: 0.009em; /* h3 is +0.216px at 24px; h4/h5 share it */
+	letter-spacing: var(--pc-tracking-h3);
 }
 
 /* Content links carry the reference's blue and underline on hover. */
@@ -686,7 +698,7 @@ header.header .site-title::after {
 .hero .title {
 	font-family: var(--sl-font);
 	font-weight: 700;
-	letter-spacing: -0.009em;
+	letter-spacing: var(--pc-tracking-h1);
 }
 
 .hero .actions a {
@@ -711,6 +723,7 @@ header.header .site-title::after {
 /* Prose uses the reference's body colour rather than the UI text colour. */
 .sl-markdown-content {
 	color: var(--pc-color-prose);
+	font-size: var(--sl-text-base);
 }
 
 /*
