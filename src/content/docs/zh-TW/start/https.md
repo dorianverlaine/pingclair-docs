@@ -18,6 +18,13 @@ description: 為公開網域名稱取得憑證、發布內部憑證，或使用�
 
 下面的設定會取代服務執行的 `/etc/Pingclair/Pingclairfile`。重載前請先驗證；[快速開始](/zh-TW/start/quickstart/)示範了這個流程，[以服務方式執行](/zh-TW/start/service/)則說明重載。
 
+🌐 **國際化網域名稱（IDN）：** 網站位址、萬用字元（`*.`）、`default_sni` 與
+`dns_challenge_override_domain` 支援 Unicode U-label（例如 `例子.测试` 或
+`*.例え.テスト`）。Pingclair 會在載入與驗證設定時將有效標籤轉為小寫 ASCII
+A-label（`xn--...`），以此規範名稱向 ACME 送出 `Identifier::Dns` 訂單及簽發
+`tls internal` SAN，並將全形或 Unicode 的 `.local`、`.localhost`、
+`.internal` 預設導向本機憑證授權單位；格式錯誤的 IDNA 標籤或尾端根點會在驗證時被拒絕。
+
 ## 🌐 來自 Let's Encrypt 的憑證
 
 ```caddyfile

@@ -50,6 +50,14 @@ http://[::1]:8080 {    # plaintext HTTP for the host [::1]
 - `http://0.0.0.0:8080` is a catch-all for the port, like `http://:8080`.
 - Host names are compared without regard to letter case and a trailing dot, so
   `Example.com` and `example.com.` reach the site named `example.com`.
+- Internationalized domain names (IDNs) written as Unicode U-labels and `*.`
+  wildcards — for example `例子.测试` or `*.例え.テスト` — normalize once at
+  configuration load and validation time to canonical lowercase ASCII A-labels
+  (`xn--...`). The same normalization applies across site names, `host`
+  matchers, TLS subjects, `access_control` referer rules, `cors` and `admin`
+  origins, upstream hostnames, and Layer 4 (`tls sni`, static upstreams, and
+  `dynamic a`). Malformed IDNA labels fail validation rather than loading
+  unnormalized.
 
 ### 🔌 One port is one listener
 

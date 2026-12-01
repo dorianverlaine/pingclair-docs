@@ -644,7 +644,10 @@ Buffer sizes use binary `k` and `m` units.
 `proxy` accepts one static host and port or one `dynamic a` source. A dynamic
 source accepts `name`, `port`, `resolvers`, `versions`, `valid`, `stale`, and
 `allow_ip`. A static hostname is resolved at load or reload; `dynamic a`
-refreshes DNS in the background.
+refreshes DNS in the background. `tls sni`, static `proxy` hostnames, and
+`dynamic a` `name` fields normalize valid Unicode IDNs to lowercase ASCII
+A-labels (`xn--...`) at load time while still refusing wildcards, regular
+expressions, and malformed IDNA labels.
 
 Invalid addresses, duplicate options, undefined matchers, malformed durations
 or sizes, more than one listener address in a block, and unsupported caddy-l4
@@ -1086,7 +1089,10 @@ The block also accepts `acme_email` (or `email`), `http3`, `default_sni`,
 Every address of a site has a certificate: `tls internal` issues one leaf per
 name, and a `tls <cert> <key>` pair answers for each of the site's names. A
 `*.example.com` site orders one wildcard certificate, which covers exactly one
-label.
+label. Valid Unicode domain names and `*.` wildcards in site addresses,
+`default_sni`, and `dns_challenge_override_domain` normalize to lowercase ASCII
+A-labels (`xn--...`) at load time; malformed IDNA labels and trailing root dots
+are refused during validation.
 
 `http3 off` takes this site out of HTTP/3: its QUIC handshake is refused and
 its responses do not advertise HTTP/3 in `Alt-Svc`, while other sites on the

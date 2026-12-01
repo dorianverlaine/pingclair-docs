@@ -69,7 +69,8 @@ TLS 不會在此終止。上游收到用戶端的 ClientHello 並執行握手。
 }
 ```
 
-`tls sni` 比對完整的 Server Name Indication 值，ASCII 大小寫不影響結果。其他
+`tls sni` 比對完整的 Server Name Indication 值，ASCII 大小寫不影響結果。`tls sni`、
+靜態 `proxy` 主機名稱與 `dynamic a` 中設定的有效 Unicode IDN 會在載入與驗證時統一轉為小寫 ASCII A-label（`xn--...`），同時仍要求精確名稱並拒絕萬用字元或正規表示式。其他
 SNI 值的連線不會符合這條路由。
 
 `alpn` 條件區分大小寫：

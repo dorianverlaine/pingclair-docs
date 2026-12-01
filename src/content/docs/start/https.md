@@ -29,6 +29,15 @@ The configuration below replaces `/etc/Pingclair/Pingclairfile`, which the
 service runs. Validate before reloading; [Quickstart](/start/quickstart/) shows
 that loop and [Run it as a service](/start/service/) explains the reload.
 
+🌐 **Internationalized domain names (IDNs).** Site addresses, wildcards (`*.`),
+`default_sni`, and `dns_challenge_override_domain` accept Unicode U-labels (for
+example `例子.测试` or `*.例え.テスト`). Pingclair converts valid labels to
+lowercase ASCII A-labels (`xn--...`) when loading or validating configuration,
+issues ACME `Identifier::Dns` orders and `tls internal` SANs under those
+A-labels, and routes fullwidth/Unicode `.local`, `.localhost`, and `.internal`
+hosts to the internal authority by default. Malformed IDNA labels or trailing
+root dots fail validation.
+
 ## 🌐 Certificates from Let's Encrypt
 
 ```caddyfile
