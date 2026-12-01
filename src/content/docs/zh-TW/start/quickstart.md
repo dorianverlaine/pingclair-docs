@@ -160,9 +160,9 @@ sudo pc service reload
 curl -i http://localhost/
 ```
 
-`pc service reload` 會請執行中的伺服器重新讀取檔案，unit 的做法是送出 `SIGUSR1`。`pingclair reload` 透過 Admin API 走到同一段程式碼，還會回報伺服器對這個檔案的判定，因此需要全域選項區塊裡的 `admin`；`sudo kill -USR1 "$(systemctl show -p MainPID --value pingclair)"` 則兩者都不需要。
+`pc service reload`（與 `systemctl reload pingclair`）會透過 unit 的控制 socket 執行 `pingclair service apply-reload`，同步等待伺服器回應結果；若重載被拒絕或失敗，命令會印出原因並以非零結束碼退出。`pingclair reload` 則透過 Admin API 走到同一段程式碼，因此需要全域選項區塊裡的 `admin`；`sudo kill -USR1 "$(systemctl show -p MainPID --value pingclair)"` 則會以非同步方式觸發同一個磁碟重載流程。
 
-不論走哪條路，都請先驗證、事後再讀結果：`systemctl reload` 只回報訊號已送達，伺服器的判定——套用了，或附理由拒絕——會寫進 unit 的狀態列與 journal。被拒絕的重載會讓舊設定繼續提供服務，這正是拒絕的用意。完整說明請見[以服務方式執行](/zh-TW/start/service/#-重載意味著什麼)。
+不論走哪條路，都請先驗證再重載。任何被拒絕的重載都會讓舊設定繼續提供服務，完整說明請見[以服務方式執行](/zh-TW/start/service/#-重載意味著什麼)。
 
 ## ⚠️ 無法運作時
 

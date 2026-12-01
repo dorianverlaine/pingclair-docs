@@ -140,14 +140,16 @@ A reload reads the file again, compiles it, and swaps the result in while the
 process keeps running. If the new file fails to compile, the previous
 configuration keeps serving. There are three ways to initiate a reload:
 
-- `pc service reload` (or `systemctl reload pingclair`) sends `SIGUSR1` through
-  the installed unit.
-- `sudo kill -USR1 "$(systemctl show -p MainPID --value pingclair)"` sends the
-  same signal directly.
+- `pc service reload` (or `systemctl reload pingclair`) runs synchronous
+  `pingclair service apply-reload` against the unit's control socket
+  (`/run/pingclair/control.sock`) and exits non-zero when rejected.
+- `sudo kill -USR1 "$(systemctl show -p MainPID --value pingclair)"` sends
+  `SIGUSR1` to trigger the same disk reload asynchronously.
 - `pingclair reload` goes through the Admin API and prints the reload result. It needs the `admin` global option.
 
-`systemctl reload` can only report that the signal was delivered, so the
-reload result appears on the unit's status line and in the journal.
+The server updates the systemd unit status line and journal with the outcome on
+every reload path; synchronous `pc service reload` / `systemctl reload` also
+propagates rejections directly to the CLI exit status.
 
 Some changes cannot be applied by a reload, and the server refuses the reload
 and keeps the old configuration rather than applying part of it:
