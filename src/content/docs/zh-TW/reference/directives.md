@@ -774,7 +774,7 @@ Context:  site block
 | `tls internal` | 由持久的本機憑證授權單位簽發：一個根憑證，以及簽發 90 天葉憑證的中繼憑證。用戶端必須信任它的根憑證；`pingclair trust` 會安裝它。 |
 | `tls <cert> <key>`，或區塊中的 `cert` 與 `key` | 使用在別處簽發的憑證與金鑰檔。`validate` 會讀取兩個檔案，並拒絕不相符的一對。 |
 | `tls <email>` | 設定 ACME 帳號的電子郵件，並保留自動簽發。 |
-| `tls { auto }` | 透過 ACME 取得公開憑證並續期，這也是公開名稱的預設行為。 |
+| `tls { auto }` | 透過 ACME 取得公開憑證並續期，這也是公開名稱的預設行為（包含 `tls { dns … }`，以及只調整 `http3 off` 等選項的區塊）。 |
 
 區塊也接受 `acme_email`（或 `email`）、`http3`、`default_sni`、`client_auth`、`renewal_window_ratio`，以及 DNS-01 選項（`dns`、`resolvers`、`dns_ttl`、`propagation_delay`、`propagation_timeout`、`dns_challenge_override_domain`）。
 
@@ -791,7 +791,8 @@ Context:  site block
 - 裸的 `tls`——沒有參數也沒有區塊——會被拒絕，Caddy 也拒絕它：它什麼都沒有指名，而帶主機名稱的站台位址本來就會自動取得 HTTPS。請寫 `tls internal`、`tls <cert> <key>`、`tls <email>` 或 `tls { … }` 區塊。
 - `dns` 只接受 `cloudflare`。其他供應商都會被拒絕：``DNS provider `route53` is not implemented; this build ships `cloudflare` only``。
 - `protocols`、`ciphers`、`curves`、`alpn`、`on_demand`、`key_type`、`issuer`，以及上面沒有列出的其他 Caddy 選項，都會被指名拒絕。
-- `tls internal` 不能與 `auto`、ACME 電子郵件或憑證檔一起使用。
+- `tls internal` 不能與 `auto`、ACME 電子郵件、DNS-01 選項或憑證檔一起使用。
+- 沒有可用憑證來源的 TLS 網站（包含在全域 `auto_https off` 下使用 `tls.auto`，或缺少合法公開 DNS 主機名稱的 `tls.auto`）會被拒絕。
 - 沒有名稱的網站或 `_` 網站上的憑證檔會被拒絕。
 
 **0.2.0 變更**：內部授權單位的檔案移到 `<store>/pki/authorities/local/`，與 Caddy 的配置相同。舊的 `<store>/internal/` 目錄不會被搬移：伺服器會建立新的授權單位，用戶端必須重新信任它的根憑證。
