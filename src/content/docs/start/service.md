@@ -64,7 +64,8 @@ These settings control readiness, permissions, reloads, and restarts:
   an asynchronous `kill` signal that always exits `0` before the server compiles
   the file, `ExecReload` connects to the `0600` Unix control socket at
   `/run/pingclair/control.sock`, runs the disk-reload path synchronously, updates
-  the unit's status line (`Serving (reloaded …)`, `Reload rejected: …`, or
+  the unit's status line (`Serving (reloaded …)`,
+  `Reload rejected (restart required): …`, `Reload rejected: …`, or
   `Reload failed: …`), and exits non-zero whenever the new configuration was
   not applied ([issue #349](https://github.com/dorianverlaine/pingclair/issues/349)).
   Direct `SIGUSR1` continues to run the same reload path, and `SIGHUP` stays
@@ -152,14 +153,15 @@ $ sudo pc service reload
 If the server cannot apply the new configuration, both `systemctl reload
 pingclair` and `pc service reload` fail with a non-zero exit status while
 leaving the previous configuration active, and `pc service reload` prints the
-rejection reason and restart guidance right away. Moving the site from `:80` to
-`:8080`, or changing a global option such as `email`, requires a restart:
+rejection reason right away (adding restart guidance only when a restart is
+required). Moving the site from `:80` to `:8080`, or changing a global option
+such as `email`, requires a restart:
 
 ```text
 $ sudo pc service reload
 Job for pingclair.service failed.
 See "systemctl status pingclair.service" and "journalctl -xeu pingclair.service" for details.
-Error: ❌ Reload rejected: global options changed; restart Pingclair so every process-wide policy is rebuilt
+Error: ❌ Reload rejected (restart required): global options changed; restart Pingclair so every process-wide policy is rebuilt
 💡 Previous configuration remains active, unchanged.
 🔁 Restart required: run `sudo systemctl restart pingclair` (or `sudo pc service restart`)
 ```

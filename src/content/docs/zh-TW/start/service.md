@@ -48,7 +48,7 @@ NoNewPrivileges=true
   environ` 印出的路徑。再多指定一個儲存區，等於替一個已有答案的問題硬塞第二個答案。
 - unit 不使用 `ExecStartPre` 執行 `validate`，因為 `RestartPreventExitStatus=` 只適用於主行程，無法阻止失敗的前置命令被持續重試。伺服器會在綁定監聽器前編譯設定；無效設定以結束碼 1 終止，讓 unit 保持失敗狀態。
 - `RuntimeDirectory=pingclair`（`0700`）與
-  `ExecReload=/usr/local/bin/pingclair service apply-reload`：不再使用送完就總是回傳結束碼 `0` 的非同步 `kill` 訊號，而是由 `ExecReload` 連線至 `/run/pingclair/control.sock`（`0600`）同步執行重載、將判定結果寫入 unit 狀態列（`Serving (reloaded …)`、`Reload rejected: …` 或 `Reload failed: …`），並在未能套用新設定時以非零結束碼返回（[issue #349](https://github.com/dorianverlaine/pingclair/issues/349)）。直接對行程送出 `SIGUSR1` 仍走同一段重載邏輯，`SIGHUP` 繼續被刻意忽略（[issue #66](https://github.com/dorianverlaine/pingclair/issues/66)）。完整說明見下方的[重載一節](#-重載意味著什麼)。
+  `ExecReload=/usr/local/bin/pingclair service apply-reload`：不再使用送完就總是回傳結束碼 `0` 的非同步 `kill` 訊號，而是由 `ExecReload` 連線至 `/run/pingclair/control.sock`（`0600`）同步執行重載、將判定結果寫入 unit 狀態列（`Serving (reloaded …)`、`Reload rejected (restart required): …`、`Reload rejected: …` 或 `Reload failed: …`），並在未能套用新設定時以非零結束碼返回（[issue #349](https://github.com/dorianverlaine/pingclair/issues/349)）。直接對行程送出 `SIGUSR1` 仍走同一段重載邏輯，`SIGHUP` 繼續被刻意忽略（[issue #66](https://github.com/dorianverlaine/pingclair/issues/66)）。完整說明見下方的[重載一節](#-重載意味著什麼)。
 - `Restart=on-failure` 搭配 `RestartPreventExitStatus=1` 與 `RestartSec=5s`：結束碼 1 代表設定或憑證儲存區完全無法使用，所以 unit 會停在 `failed`，等維運人員查看，而不是每五秒重試一次。其他任何失敗都會重啟。
 - `ProtectSystem=full`、`PrivateTmp`、`NoNewPrivileges`、`LimitNPROC` 與 `LimitNOFILE`：伺服器只拿到它需要的檔案系統視野與行程限制，僅此而已。
 
@@ -107,13 +107,13 @@ $ sudo pc service reload
 ✅ Service reloaded successfully — Serving (reloaded 1 listener(s) in 323.341µs)
 ```
 
-執行中的伺服器無法套用新檔案的要求時，舊設定會繼續提供服務，`systemctl reload pingclair` 與 `pc service reload` 都會以非零結束碼失敗，且 `pc service reload` 會直接印出拒絕原因與重啟建議（例如把監聽器從 `:80` 搬到 `:8080`，或修改 `email` 等全域選項）：
+執行中的伺服器無法套用新檔案的要求時，舊設定會繼續提供服務，`systemctl reload pingclair` 與 `pc service reload` 都會以非零結束碼失敗，且 `pc service reload` 會直接印出拒絕原因（僅在需要重啟時才附上重啟建議；例如把監聽器從 `:80` 搬到 `:8080`，或修改 `email` 等全域選項）：
 
 ```text
 $ sudo pc service reload
 Job for pingclair.service failed.
 See "systemctl status pingclair.service" and "journalctl -xeu pingclair.service" for details.
-Error: ❌ Reload rejected: global options changed; restart Pingclair so every process-wide policy is rebuilt
+Error: ❌ Reload rejected (restart required): global options changed; restart Pingclair so every process-wide policy is rebuilt
 💡 Previous configuration remains active, unchanged.
 🔁 Restart required: run `sudo systemctl restart pingclair` (or `sudo pc service restart`)
 ```
