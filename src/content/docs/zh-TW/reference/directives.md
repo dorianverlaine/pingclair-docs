@@ -780,7 +780,7 @@ Context:  site block
 
 區塊也接受 `acme_email`（或 `email`）、`http3`、`default_sni`、`client_auth`、`renewal_window_ratio`，以及 DNS-01 選項（`dns`、`resolvers`、`dns_ttl`、`propagation_delay`、`propagation_timeout`、`dns_challenge_override_domain`）。
 
-網站的每個位址都有憑證：`tls internal` 為每個名稱簽發一張葉憑證，`tls <cert> <key>` 這一對則為網站的每個名稱回應。`*.example.com` 網站會申請一張萬用字元憑證，它恰好涵蓋一層標籤。網站位址、`default_sni` 與 `dns_challenge_override_domain` 中的有效 Unicode 網域名稱與 `*.` 萬用字元會在載入時正規化為小寫 ASCII A-label（`xn--...`）；格式錯誤的 IDNA 標籤與尾端根點會在驗證時被拒絕。
+網站的每個位址都有憑證：`tls internal` 為每個名稱簽發一張葉憑證，`tls <cert> <key>` 這一對則為網站的每個名稱回應。`*.example.com` 網站會申請一張萬用字元憑證，它恰好涵蓋一層標籤。網站位址、`default_sni` 與 `dns_challenge_override_domain` 中的有效 Unicode 網域名稱與 `*.` 萬用字元會在載入時正規化為小寫 ASCII A-label（`xn--...`）並移除單一尾端根點；重複尾點、空標籤與格式錯誤的 IDNA 標籤會在驗證時被拒絕。
 
 `http3 off` 讓這個網站退出 HTTP/3：它的 QUIC 交握會被拒絕，它的回應也不會在 `Alt-Svc` 中宣告 HTTP/3，而同一連接埠上的其他網站保持不變。它不會建立或移除 QUIC 監聽器；由全域 `servers { protocols … }` 清單決定（[TLS：可以調整什麼](/zh-TW/guides/tls-tuning/#-提供哪些協定)）。
 

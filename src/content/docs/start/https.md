@@ -35,8 +35,9 @@ example `例子.测试` or `*.例え.テスト`). Pingclair converts valid label
 lowercase ASCII A-labels (`xn--...`) when loading or validating configuration,
 issues ACME `Identifier::Dns` orders and `tls internal` SANs under those
 A-labels, and routes fullwidth/Unicode `.local`, `.localhost`, and `.internal`
-hosts to the internal authority by default. Malformed IDNA labels or trailing
-root dots fail validation.
+hosts to the internal authority by default. A single trailing root dot (for
+example `例子.测试.`) is stripped during normalization; repeated trailing dots,
+empty labels (such as `例子..测试`), and malformed IDNA labels fail validation.
 
 ## 🌐 Certificates from Let's Encrypt
 

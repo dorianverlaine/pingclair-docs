@@ -23,7 +23,7 @@ description: 為公開網域名稱取得憑證、發布內部憑證，或使用�
 `*.例え.テスト`）。Pingclair 會在載入與驗證設定時將有效標籤轉為小寫 ASCII
 A-label（`xn--...`），以此規範名稱向 ACME 送出 `Identifier::Dns` 訂單及簽發
 `tls internal` SAN，並將全形或 Unicode 的 `.local`、`.localhost`、
-`.internal` 預設導向本機憑證授權單位；格式錯誤的 IDNA 標籤或尾端根點會在驗證時被拒絕。
+`.internal` 預設導向本機憑證授權單位。單一尾端根點（例如 `例子.测试.`）會在正規化時移除；重複尾點、空標籤（如 `例子..测试`）以及格式錯誤的 IDNA 標籤會在驗證時被拒絕。
 
 ## 🌐 來自 Let's Encrypt 的憑證
 

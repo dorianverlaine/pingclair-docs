@@ -1091,8 +1091,9 @@ name, and a `tls <cert> <key>` pair answers for each of the site's names. A
 `*.example.com` site orders one wildcard certificate, which covers exactly one
 label. Valid Unicode domain names and `*.` wildcards in site addresses,
 `default_sni`, and `dns_challenge_override_domain` normalize to lowercase ASCII
-A-labels (`xn--...`) at load time; malformed IDNA labels and trailing root dots
-are refused during validation.
+A-labels (`xn--...`) at load time, stripping a single trailing root dot;
+repeated trailing dots, empty labels, and malformed IDNA labels are refused
+during validation.
 
 `http3 off` takes this site out of HTTP/3: its QUIC handshake is refused and
 its responses do not advertise HTTP/3 in `Alt-Svc`, while other sites on the
