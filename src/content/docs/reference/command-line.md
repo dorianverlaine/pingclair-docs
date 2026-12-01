@@ -178,8 +178,16 @@ pingclair environ
 
 Lists the modules compiled into this binary. `--json` prints the same list as
 JSON, for scripts. `--versions`, `--packages`, and `-s`/`--skip-standard` are
-accepted, so scripts written for `caddy list-modules` run unchanged; every
-module in this build is standard, so `--skip-standard` prints nothing.
+accepted so scripts written for `caddy list-modules` run unchanged;
+`--skip-standard` omits `standard` module names and prints only `pingclair.*`
+entries.
+
+Every compiled module reports `package_url` as `pingclair`. Built-in
+features corresponding to a third-party Caddy module
+(`pingclair.handlers.rate_limit`, `pingclair.layer4`, and
+`dns.providers.cloudflare`) also include a `caddy_module` field in `--json`
+output and append `caddy_module=<package>` in `--packages` output naming the
+corresponding Caddy Go package.
 
 The admin API appears under Caddy's own names, and only for the parts that
 answer here: `admin.api.load`, `admin.api.metrics` and
@@ -188,7 +196,7 @@ answer here: `admin.api.load`, `admin.api.metrics` and
 which is why it no longer prints a bare `admin-api` tag.
 
 ```bash
-pingclair list-modules [--json] [--versions]
+pingclair list-modules [--json] [--versions] [--packages] [-s|--skip-standard]
 ```
 
 ## pingclair build-info
@@ -380,6 +388,12 @@ load it.
 before printing, so exit status 0 means this build can load the result.
 `--validate` is still accepted and changes nothing.
 
+With `--report`, `adapt` scans the entire Pingclairfile, configuration
+directory, or `-c -` standard input stream instead of stopping at the first
+error. It prints an inventory of third-party Caddy module directives categorized
+as `native`, `tracked`, `out-of-process`, or `refused` rather than JSON, and
+exits non-zero when any entry blocks adaptation or validation fails.
+
 The exported form changed in 0.2.0: route matchers use a tagged
 representation, the `handle` container is spelled `pipeline`, and the retry
 policy is printed as one predicate. Documents using earlier representations remain supported.
@@ -390,12 +404,14 @@ pingclair adapt [OPTIONS]
 
 | Flag | Default | What it does |
 | --- | --- | --- |
-| `-c`, `--config <CONFIG>` | `./Pingclairfile`, then `./Caddyfile` | Configuration file to read. |
+| `-c`, `--config <CONFIG>` | `./Pingclairfile`, then `./Caddyfile` | Configuration file to read (`-c -` reads standard input). |
 | `-p`, `--pretty` | off | Indent the JSON. |
 | `--validate` | off | Accepted for compatibility; `adapt` always validates. |
+| `--report` | off | Scan the full input, print a third-party module diagnostic inventory instead of JSON, and exit non-zero when blockers exist. |
 
 ```bash
 pingclair adapt --pretty --validate
+pingclair adapt --config Caddyfile --report
 ```
 
 ## pingclair fmt
