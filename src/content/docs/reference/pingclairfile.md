@@ -147,6 +147,10 @@ To filter requests by country code or numeric ASN from a local `.mmdb`
 database, declare [`maxmind_geolocation`](/reference/directives/#maxmind_geolocation)
 inside a named `@name` matcher block. Like `client_ip`, lookups run against the
 resolved client address after `trusted_proxies` with no per-request file I/O.
+To expose `{geoip2.*}` placeholders (including city, subdivision, coordinates,
+and ASN) or match on them with `vars {geoip2.*}`, pair global
+[`geoip2`](/reference/directives/#geoip2) with site-level
+[`geoip2_vars`](/reference/directives/#geoip2_vars).
 
 `handle`, `handle_path`, and `route` take at most one matcher token before
 their block: `*`, a path that starts with `/`, or `@name`. Any other token is

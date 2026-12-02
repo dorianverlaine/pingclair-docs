@@ -87,7 +87,7 @@ example.com {
 - 大括號是字面值；擷取群組請用 `path_regexp`。
 - `client_ip` 匹配套用受信任代理政策後的用戶端；`remote_ip` 匹配連線對端。無效 IP 範圍在載入時被拒絕。
 - 這兩個匹配器也可以用 Caddy 的 `private_ranges` 關鍵字取代整串範圍；它會在載入時展開成與 `trusted_proxies static private_ranges` 相同的六個範圍：`192.168.0.0/16`、`172.16.0.0/12`、`10.0.0.0/8`、`127.0.0.1/8`、`fd00::/8` 與 `::1`。因此 `@local client_ip private_ranges` 會匹配私有或回送位址上的用戶端。
-- 若需依本地 `.mmdb` 資料庫比對國家代碼或數字型 ASN，請在具名 `@name` 匹配器區塊內使用 [`maxmind_geolocation`](/zh-TW/reference/directives/#maxmind_geolocation)；與 `client_ip` 相同，它會查詢套用 `trusted_proxies` 後的用戶端位址，且請求期間不讀取磁碟。
+- 若需依本地 `.mmdb` 資料庫比對國家代碼或數字型 ASN，請在具名 `@name` 匹配器區塊內使用 [`maxmind_geolocation`](/zh-TW/reference/directives/#maxmind_geolocation)；與 `client_ip` 相同，它會查詢套用 `trusted_proxies` 後的用戶端位址，且請求期間不讀取磁碟。若要透過 `{geoip2.*}` 佔位符或 `vars {geoip2.*}` 取得城市、行政區、座標與 ASN，請在全域使用 [`geoip2`](/zh-TW/reference/directives/#geoip2) 並於網站內啟用 [`geoip2_vars`](/zh-TW/reference/directives/#geoip2_vars)。
 - `handle`、`handle_path` 與 `route` 在區塊前最多接受一個 `*`、以 `/` 開頭的路徑或 `@name`。`*.php` 等裸字串會被拒絕。
 
 ## 🏷️ 位址佔位符
