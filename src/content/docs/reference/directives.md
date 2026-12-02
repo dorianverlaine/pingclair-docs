@@ -1223,9 +1223,9 @@ Caddy nests under `servers { … }` are accepted there.
 | `log` | `log [<name>] { … }` | An unnamed block configures the process log; a named block declares an access-log channel ([`log`](#log)). |
 | `metrics` | `metrics [{ per_host; observe_catchall_hosts }]` | Turns metrics collection on. Without it, nothing is collected and the scrape endpoints answer empty. `per_host` adds a `host` label for the hosts the configuration serves. |
 | `order` | `order <directive> first\|last\|before <d>\|after <d>` | Moves a directive in the directive order. |
-| `servers` | `servers [<address>] { … }` | Listener options: `protocols`, `trusted_proxies static …`, `client_ip_headers`, `expected_underscore_headers`, `listener_wrappers { proxy_protocol }`, and `metrics`. An addressed block applies to that one listener and may set only those options. |
+| `servers` | `servers [<address>] { … }` | Listener options: `protocols`, `trusted_proxies static \| cloudflare …`, `client_ip_headers`, `expected_underscore_headers`, `listener_wrappers { proxy_protocol }`, and `metrics`. An addressed block applies to that one listener and may set only those options. |
 | `storage` | `storage file_system <path>` | The directory of the TLS store. Takes precedence over `PINGCLAIR_TLS_STORE`. Other storage modules are refused. |
-| `trusted_proxies` | `trusted_proxies <cidr> ...` | Peers allowed to state the client address in forwarding headers. Inside `servers { … }`, write Caddy's spelling, `trusted_proxies static <cidr \| private_ranges> ...`. One line per scope. |
+| `trusted_proxies` | `trusted_proxies [static] <cidr \| private_ranges> ...` or `trusted_proxies cloudflare` | Peers allowed to state the client address in forwarding headers. Inside `servers { … }`, name an `ip_source` module (`static` or `cloudflare`). One line per scope. |
 
 Inside `servers`, `client_ip_headers <field> ...` lists the headers that may
 name the client, in order. Without it, the client comes from `X-Forwarded-For`
@@ -1236,6 +1236,29 @@ fields whose names contain an underscore; a trailing `*` matches a prefix.
 Without the option, nothing with an underscore reaches a handler, which is
 Caddy's default. An addressed `servers <address> { … }` block replaces the
 unnamed list for that one listener.
+
+`trusted_proxies cloudflare` accepts an optional `{ interval <duration>; timeout <duration> }`
+block (`1h` interval and `15s` per-request timeout by default). Before binding
+listeners, Pingclair fetches Cloudflare's IPv4 and IPv6 CIDR lists over HTTPS,
+waiting up to `timeout`, and then refreshes both feeds on a jittered interval.
+If the initial fetch fails, the server starts with an empty dynamic set
+(ignoring forwarded client headers and rejecting `proxy_protocol` connections
+for that source until a retry succeeds on a `5s`–`60s` backoff capped by `interval`). Once a valid snapshot is
+loaded, any failed refresh keeps the previous CIDR set active, sets
+`pingclair_trusted_proxy_source_stale{provider="cloudflare"}` to `1`, and logs
+one warning line per failed refresh.
+
+```caddyfile
+{
+    servers {
+        trusted_proxies cloudflare {
+            interval 1h
+            timeout 15s
+        }
+        client_ip_headers CF-Connecting-IP
+    }
+}
+```
 
 A few of Caddy's global options are refused by name rather than accepted and
 ignored: `acme_ca` and `acme_ca_root` (a custom ACME directory and the CA that

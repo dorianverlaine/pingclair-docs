@@ -130,9 +130,13 @@ The standard request families use Caddy's names. The families renamed in 0.2.0:
 Histogram `_bucket`, `_sum`, and `_count` series follow their family. The old
 names are no longer exported. Metrics without a Caddy equivalent keep their
 `pingclair_` names: connections, overload, cache, access-log drops, upstream
-timing, errors and retries, TLS and HTTP/3 counters, readiness, configuration
-version, queue occupancy, circuit state, and process resources. The labels are
-Pingclair's; the names do not imply Caddy's full label schema.
+timing, errors and retries, dynamic trusted-proxy feed refreshes and staleness
+(`pingclair_trusted_proxy_source_refreshes_total`,
+`pingclair_trusted_proxy_source_stale`, `pingclair_trusted_proxy_source_ranges`,
+and `pingclair_trusted_proxy_source_last_success_timestamp_seconds`), TLS and
+HTTP/3 counters, readiness, configuration version, queue occupancy, circuit
+state, and process resources. The labels are Pingclair's; the names do not imply
+Caddy's full label schema.
 
 ## 🧭 Related pages
 

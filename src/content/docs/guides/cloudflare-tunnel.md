@@ -154,6 +154,8 @@ needs a restart rather than a reload
 
 `client_ip` and `{client_ip}` use the client from the listed headers; `remote_ip` and `{remote_host}` remain the connector address. Only trusted peers may supply these headers. `CF-Connecting-IP` must be listed explicitly in `client_ip_headers`.
 
+When an origin accepts direct public HTTPS connections from Cloudflare edge proxies instead of running `cloudflared` on loopback, replace `trusted_proxies static 127.0.0.1/32` with `trusted_proxies cloudflare` so Pingclair fetches and refreshes Cloudflare's IPv4 and IPv6 CIDR ranges automatically ([`trusted_proxies` reference](/reference/directives/#global-options)).
+
 <span id="️-when-it-does-not-work"></span>
 
 ## ⚠️ Troubleshooting

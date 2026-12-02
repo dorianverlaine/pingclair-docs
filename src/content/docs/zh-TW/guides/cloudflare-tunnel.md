@@ -132,6 +132,8 @@ remote_ip=16.162.199.171     # after: the client that started the request
 
 `client_ip` 與 `{client_ip}` 使用所列標頭中的用戶端；`remote_ip` 與 `{remote_host}` 仍是 connector 的位址。只有受信任的對端能提供這些標頭。`CF-Connecting-IP` 必須明確列入 `client_ip_headers`。
 
+若源站是直接從 Cloudflare 邊緣伺服器接收公開 HTTPS 連線，而非透過本機 loopback 上的 `cloudflared`，請把 `trusted_proxies static 127.0.0.1/32` 換成 `trusted_proxies cloudflare`，讓 Pingclair 自動抓取並定期更新 Cloudflare 的 IPv4 與 IPv6 CIDR 範圍（詳見 [`trusted_proxies` 參考](/zh-TW/reference/directives/#global-options)）。
+
 ## ⚠️ 無法運作時
 
 - **`HTTP/2 530` 並帶有 `error code: 1033`。** 這個 tunnel 沒有 connector。在源站上執行 `systemctl is-active cloudflared` 可以知道它是否在執行；connector 註冊後幾秒內，請求就會恢復回應 `200`。

@@ -872,9 +872,9 @@ http://:8080 {
 | `log` | `log [<name>] { … }` | 未命名的區塊設定程序日誌；具名區塊宣告一個存取日誌通道（[`log`](#log)）。 |
 | `metrics` | `metrics [{ per_host; observe_catchall_hosts }]` | 開啟指標收集。沒有它就不收集任何指標，抓取端點會回應空的內容。`per_host` 為設定中提供服務的主機加上 `host` 標籤。 |
 | `order` | `order <directive> first\|last\|before <d>\|after <d>` | 調整某個指令在指令順序中的位置。 |
-| `servers` | `servers [<address>] { … }` | 監聽器選項：`protocols`、`trusted_proxies static …`、`client_ip_headers`、`expected_underscore_headers`、`listener_wrappers { proxy_protocol }` 與 `metrics`。指定位址的區塊只套用到那一個監聽器，且只能設定這些選項。 |
+| `servers` | `servers [<address>] { … }` | 監聽器選項：`protocols`、`trusted_proxies static \| cloudflare …`、`client_ip_headers`、`expected_underscore_headers`、`listener_wrappers { proxy_protocol }` 與 `metrics`。指定位址的區塊只套用到那一個監聽器，且只能設定這些選項。 |
 | `storage` | `storage file_system <path>` | TLS 儲存區的目錄。優先於 `PINGCLAIR_TLS_STORE`。其他儲存模組會被拒絕。 |
-| `trusted_proxies` | `trusted_proxies <cidr> ...` | 可以在轉送標頭中陳述用戶端位址的對端。在 `servers { … }` 內請使用 Caddy 的寫法 `trusted_proxies static <cidr \| private_ranges> ...`。每個範圍只能寫一行。 |
+| `trusted_proxies` | `trusted_proxies [static] <cidr \| private_ranges> ...` 或 `trusted_proxies cloudflare` | 可以在轉送標頭中陳述用戶端位址的對端。在 `servers { … }` 內請指定 `ip_source` 模組名稱（`static` 或 `cloudflare`）。每個範圍只能寫一行。 |
 
 在 `servers` 內，`client_ip_headers <field> ...` 依序列出可以指出用戶端的標頭。沒有它時，用戶端取自 `X-Forwarded-For` 與 `Forwarded`，兩者都沒送時才取 `X-Real-IP`。
 
@@ -888,6 +888,20 @@ http://:8080 {
 - 有多個位址的 `bind` 與 `default_bind` 會被拒絕。
 
 在 `servers` 內，`expected_underscore_headers <name> ...` 允許名稱含底線的請求欄位，結尾的 `*` 代表前綴比對。沒有這個選項時，任何含底線的欄位都不會到達處理常式，這也是 Caddy 的預設行為。指定位址的 `servers <address> { … }` 區塊會以該監聽器的清單取代未指定位址的清單。
+
+`trusted_proxies cloudflare` 可選擇加上 `{ interval <duration>; timeout <duration> }` 區塊（預設間隔為 `1h`，單次請求逾時為 `15s`）。在綁定監聽器之前，Pingclair 會先透過 HTTPS 抓取 Cloudflare 的 IPv4 與 IPv6 CIDR 清單（最多等待 `timeout`），之後再依含抖動的間隔定時重新抓取兩份清單。若首次抓取失敗，伺服器會以空的動態受信任集合啟動（忽略轉送標頭中的用戶端位址，且僅依賴 `cloudflare` 的 `proxy_protocol` 監聽器會拒絕連線，直到以 `5s`–`60s` 的退避間隔並以 `interval` 為上限重試成功為止）。一旦已載入有效快照，後續任何抓取失敗都會保留上一份有效的 CIDR 集合繼續服務，將 `pingclair_trusted_proxy_source_stale{provider="cloudflare"}` 設為 `1`，並在每次失敗時記錄一行警告日誌。
+
+```caddyfile
+{
+    servers {
+        trusted_proxies cloudflare {
+            interval 1h
+            timeout 15s
+        }
+        client_ip_headers CF-Connecting-IP
+    }
+}
+```
 
 ```caddyfile
 {
