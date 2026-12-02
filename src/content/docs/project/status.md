@@ -50,8 +50,13 @@ named in the error. It is not accepted as a no-op.
 
 Important boundaries:
 
-- Caddy modules, plugins, and the native Caddy JSON application schema are not
-  available.
+- Third-party Go Caddy modules cannot be loaded, and the native Caddy JSON
+  application schema is not available. Roughly 40 common third-party module
+  directives, global options, and matchers are recognized and answered
+  with a built-in equivalent or alternative, tracking issue, out-of-process
+  pattern, or refusal reason instead of an unknown-directive error;
+  `pingclair adapt --report` lists every matching directive across a file or
+  directory in one pass.
 - Certificate issuer selection and custom ACME directories remain limited to
   the options listed in the directive reference.
 - The current release does not forward HTTP request trailers or provide a

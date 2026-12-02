@@ -14,6 +14,8 @@ description: 本參考涵蓋的 Pingclairfile 指令與全域選項：語法、�
 
 目前有六個 Caddy 標準指令會被指名拒絕，其中 `map` 是實際設定最常缺的一個：它把值算一次然後重複使用，而這裡沒有機械式的改寫方式。同樣被拒絕的還有 `tracing`（OpenTelemetry span）、`push`（HTTP/2 伺服器推送）、`invoke`（呼叫具名路由），以及兩個存取日誌指令 `log_append`（在紀錄中加一個欄位）與 `log_name`（逐請求選擇日誌記錄器）。每個拒絕都會指名該指令，因此搬遷時遇到的是清楚的句子，而不是靜默失效。
 
+第三方 Caddy 模組的指令不會被視為拼寫錯誤（`Unknown directive`）或籠統的未實作錯誤。約 40 個常見外掛指令、全域選項與匹配器會點出所屬 Go 套件並給出明確回答：內建替代寫法（`Native`）、追蹤中的 issue（`Tracked`）、程序外架構建議（`OutOfProcess`）或附帶理由的明確拒絕（`Refused`）。執行 `pingclair adapt --report` 可以在不在第一個錯誤停下的情況下，一次列出整份設定檔案、目錄或標準輸入中的所有模組項目。
+
 ## basic_auth
 
 ```text

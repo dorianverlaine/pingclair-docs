@@ -149,12 +149,20 @@ pingclair environ
 
 列出編譯進這個二進位檔的模組。`--json` 會以 JSON 印出同一份清單，供腳本使用。
 
-**0.2.0 變更**：接受 `--versions`、`--packages` 與 `-s`／`--skip-standard`，每個模組皆為 standard，`--skip-standard` 因此輸出空白。
+`--versions`、`--packages` 與 `-s`／`--skip-standard` 皆可接受，使原本針對
+`caddy list-modules` 撰寫的腳本能繼續執行；`--skip-standard` 會略過
+`standard` 模組名稱，僅保留 `pingclair.*` 項目。
+
+所有已編譯模組的 `package_url` 一律為 `pingclair`。針對第三方 Caddy 模組提供原生
+實作的內建能力（`pingclair.handlers.rate_limit`、`pingclair.layer4` 與
+`dns.providers.cloudflare`），另外會在 `--json` 輸出加入 `caddy_module` 欄位，
+並在 `--packages` 文字輸出加上 `caddy_module=<套件路徑>`，指出對應的 Caddy Go
+套件。
 
 admin API 以 Caddy 自己的名稱列出，而且只列這裡真的會回應的部分：`admin.api.load`、`admin.api.metrics` 與 `admin.api.reverse_proxy`。`admin.api.pki` 刻意不在清單中，因為 `/pki/` 沒有被服務——這份清單要能預告後續請求會得到什麼，所以它不再只印一個 `admin-api` 標籤。
 
 ```bash
-pingclair list-modules [--json]
+pingclair list-modules [--json] [--versions] [--packages] [-s|--skip-standard]
 ```
 
 ## pingclair build-info
@@ -308,6 +316,8 @@ sudo pingclair validate /etc/Pingclair/Pingclairfile
 
 `--pretty` 會為 JSON 加上縮排。`adapt` 一律先驗證，`--validate` 仍被接受但不改變行為。匯出格式的匹配器改用標記表示法，`handle` 容器稱為 `pipeline`，重試政策為單一 predicate；舊格式仍可載入。
 
+加上 `--report` 時，`adapt` 會掃描整份 Pingclairfile、設定目錄或 `-c -` 標準輸入串流，不在第一個阻斷項目就停止，改為印出第三方 Caddy 模組診斷清單（區分 `native`、`tracked`、`out-of-process` 與 `refused`）而不是 JSON；只要仍有阻斷項目或驗證失敗，結束碼就會是非零值。
+
 **0.2.0 變更**：`adapt` 在印出之前一律會驗證，所以結束碼 0 代表這個建置能載入結果。`--validate` 仍會被接受，但不會改變任何事。
 
 ```bash
@@ -316,12 +326,14 @@ pingclair adapt [OPTIONS]
 
 | 旗標 | 預設值 | 作用 |
 | --- | --- | --- |
-| `-c`、`--config <CONFIG>` | `./Pingclairfile`，其次 `./Caddyfile` | 要讀取的設定檔。 |
+| `-c`、`--config <CONFIG>` | `./Pingclairfile`，其次 `./Caddyfile` | 要讀取的設定檔案（`-c -` 讀取標準輸入）。 |
 | `-p`、`--pretty` | 關閉 | 為 JSON 加上縮排。 |
 | `--validate` | 關閉 | 相容旗標；一律先驗證。 |
+| `--report` | 關閉 | 掃描全部輸入並印出第三方模組診斷清單而非 JSON；存在阻斷項目時以非零結束碼結束。 |
 
 ```bash
 pingclair adapt --pretty --validate
+pingclair adapt --config Caddyfile --report
 ```
 
 ## pingclair fmt

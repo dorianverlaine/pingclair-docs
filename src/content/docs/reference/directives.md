@@ -28,6 +28,16 @@ a field to a record) and `log_name` (choosing the logger per request). Each
 refusal names the directive, so a migration meets a sentence rather than a
 silent no-op.
 
+Third-party Caddy module directives follow a separate diagnostic path rather
+than failing as spelling mistakes (`Unknown directive`) or generic unimplemented
+features. Roughly 40 common module directives, global options, and matchers
+identify the module's Go package and return a specific answer: the built-in
+capability or alternative syntax, an open tracking issue, an out-of-process
+pattern, or an explicit refusal with its reason. Running
+`pingclair adapt --report` scans a configuration file, directory, or stdin
+stream without stopping on the first error and prints the full module
+inventory.
+
 ## basic_auth
 
 ```text

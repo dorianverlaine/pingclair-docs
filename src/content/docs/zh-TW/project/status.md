@@ -45,7 +45,7 @@ Pingclairfile 接受[指令參考](/zh-TW/reference/directives/)列出的 Caddyf
 
 重要邊界：
 
-- 不提供 Caddy 模組、外掛或原生 Caddy JSON application schema。
+- 無法載入第三方 Go Caddy 外掛，也不支援原生 Caddy JSON application schema。系統仍會辨識約 40 個常見的第三方模組指令、全域選項與匹配器，並依序回報內建替代寫法、追蹤 issue、程序外方案或明確拒絕原因，不會回報為拼寫錯誤；`pingclair adapt --report` 可一次盤點整份檔案或目錄中的這類項目。
 - 憑證簽發者選擇與自訂 ACME directory 仍限制在指令參考列出的選項。
 - 目前版本不轉送 HTTP request trailers，也不提供零中斷的程序重新啟動。
 - `layer4` 是有界的 TCP 子集，不是完整的 caddy-l4 語法相容性。
