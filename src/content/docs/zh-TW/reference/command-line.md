@@ -12,7 +12,7 @@ pingclair <command> [<args…>]
 
 角括號代表必填的值，方括號代表選填的值，`…` 代表可以重複的值。每個命令都支援 `--help`，`pingclair help <command>` 會印出相同的內容。不帶命令執行二進位檔，會印出命令清單。
 
-📌 本頁描述 **v0.3.0-alpha.1**。
+📌 本頁描述 **v0.3.0-alpha.2**。
 
 安裝程式也會把二進位檔連結為 `pc`，所以下面每個命令都有兩個字母的簡寫：`pc validate`、`pc service reload` 等等。兩者是同一個程式：`pc` 是符號連結，不是第二個二進位檔。
 
@@ -154,9 +154,11 @@ pingclair environ
 `standard` 模組名稱，僅保留 `pingclair.*` 項目。
 
 所有已編譯模組的 `package_url` 一律為 `pingclair`。針對第三方 Caddy 模組提供原生
-實作的內建能力（`pingclair.handlers.rate_limit`、`pingclair.layer4` 與
-`dns.providers.cloudflare`），另外會在 `--json` 輸出加入 `caddy_module` 欄位，
-並在 `--packages` 文字輸出加上 `caddy_module=<套件路徑>`，指出對應的 Caddy Go
+實作的內建能力（`pingclair.handlers.rate_limit`、`pingclair.layer4`、
+`dns.providers.cloudflare`、`pingclair.ip_sources.cloudflare`、
+`pingclair.matchers.maxmind_geolocation`、`pingclair.geoip2` 與
+`pingclair.handlers.geoip2_vars`），另外會在 `--json` 輸出加入 `caddy_module`
+欄位，並在 `--packages` 文字輸出加上 `caddy_module=<套件路徑>`，指出對應的 Caddy Go
 套件。
 
 admin API 以 Caddy 自己的名稱列出，而且只列這裡真的會回應的部分：`admin.api.load`、`admin.api.metrics` 與 `admin.api.reverse_proxy`。`admin.api.pki` 刻意不在清單中，因為 `/pki/` 沒有被服務——這份清單要能預告後續請求會得到什麼，所以它不再只印一個 `admin-api` 標籤。
@@ -382,7 +384,7 @@ pingclair hash-password --algorithm argon2id
 
 ## pingclair version
 
-發行版印出自己的標記，例如 `v0.3.0-alpha.1`。`main` 建置印出 `v0.0.0-dev+<commit>`，沒有 git checkout 時為 `v0.0.0-dev`。`build-info` 與 `list-modules --versions` 使用相同字串。
+發行版印出自己的標記，例如 `v0.3.0-alpha.2`。`main` 建置印出 `v0.0.0-dev+<commit>`，沒有 git checkout 時為 `v0.0.0-dev`。`build-info` 與 `list-modules --versions` 使用相同字串。
 
 ```bash
 pingclair version

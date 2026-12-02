@@ -7,7 +7,7 @@ description: How a Pingclairfile is structured, how it is compiled and validated
 Pingclair compiles the Pingclairfile when it loads the configuration. Address
 parsing and matcher compilation are completed before requests are processed,
 and unsupported or invalid settings are rejected at load time. This page
-describes configuration loading and reload behavior in **v0.3.0-alpha.1**.
+describes configuration loading and reload behavior in **v0.3.0-alpha.2**.
 
 ## 🗂️ A file is global options followed by site blocks
 
@@ -131,8 +131,17 @@ fails:
   repository's `examples/full_featured.pingclair` is valid syntax, and
   `validate` still rejects it on a machine where the certificate paths it names
   do not exist.
+- **Empty configurations require `allow_empty`.** A configuration with no HTTP
+  site, no `layer4` listener, and no enabled Admin API is refused at validation
+  and startup unless the global `{ allow_empty }` option is set, preventing a
+  service supervisor from looping on clean status-0 exits.
 
 The server runs the same checks when it loads a file, including on a reload.
+When a configuration compiles cleanly and no HTTP listener terminates TLS
+(for example, plaintext-only sites or a pure `layer4` passthrough setup), startup
+logs `🔐 No listener terminates TLS; certificate store, ACME, and renewal are not initialized`
+and skips opening the certificate store, constructing ACME state, and starting
+the renewal task.
 
 ## 🔁 A reload swaps the configuration without a restart
 

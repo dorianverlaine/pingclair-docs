@@ -10,7 +10,7 @@ Each entry opens with a fixed header: the syntax, the default when the
 directive is absent, and where the directive may appear. It then describes what the
 directive does, what it refuses, and where it differs from Caddy.
 
-📌 This page describes **v0.3.0-alpha.1**. Behavior that changed from the 0.1.x line
+📌 This page describes **v0.3.0-alpha.2**. Behavior that changed from the 0.1.x line
 and the 0.2.0 release candidates is marked **Changed in 0.2.0**;
 [Upgrading](/start/upgrade/#️-what-changes-in-020) collects those changes in one
 place.
@@ -19,14 +19,15 @@ place.
 is still checked by `pingclair validate`, and a directive the server does not
 implement is refused by name rather than accepted and ignored.
 
-Six of Caddy's standard directives are refused by name today, with `map` the
-one most configurations actually miss: it derives a value once and reuses it,
-and there is no mechanical rewrite into what this server accepts. Also refused
-are `tracing` (OpenTelemetry spans), `push` (HTTP/2 server push), `invoke`
-(calling a named route), and the two access-log directives `log_append` (adding
-a field to a record) and `log_name` (choosing the logger per request). Each
-refusal names the directive, so a migration meets a sentence rather than a
-silent no-op.
+Six recognized Caddy standard directive tokens remain refused at site scope:
+`tracing` (OpenTelemetry spans), `push` (HTTP/2 server push, which major
+browsers removed), `fs` (named virtual filesystems; `file_server` serves local
+filesystems only), the deprecated `skip_log` token (replaced by `log_skip`), and
+top-level `copy_response` and `copy_response_headers` (accepted inside
+`reverse_proxy`'s `handle_response` block). `map`, `invoke`, `log_append`, and
+`log_name` have been supported since `v0.3.0-alpha.1`. Each refusal names the
+directive, so a migration receives a concrete explanation rather than a silent
+no-op.
 
 Third-party Caddy module directives follow a separate diagnostic path rather
 than failing as spelling mistakes (`Unknown directive`) or generic unimplemented
@@ -1371,6 +1372,7 @@ Caddy nests under `servers { … }` are accepted there.
 | `ocsp_stapling` | `ocsp_stapling off` | Accepted because this build does not staple OCSP. Bare and `on` forms are refused. |
 | `renewal_window_ratio` | `renewal_window_ratio <ratio>` | Renewal window as a fraction of certificate lifetime; a site may override it in `tls`. |
 | `admin` | `admin [<address> [<token>]] [{ origins …; enforce_origin }] \| off` | Enables the Admin API; the default address is `127.0.0.1:2019`. With a token, requests must send `Authorization: Bearer <token>`; without one, only loopback clients are admitted. Without this option, there is no Admin API ([Admin API](/reference/admin-api/)). |
+| `allow_empty` | `allow_empty` | Permits an idle configuration with no HTTP site, `layer4` listener, or Admin API; without it, validation and startup refuse empty files. |
 | `auto_https` | `auto_https on \| off \| disable_redirects \| ignore_loaded_certs` | Controls automatic HTTPS and the port 80 redirect. `disable_redirects` leaves the automatic HTTP port unbound. `disable_certs` is refused by name. |
 | `default_bind` | `default_bind <host>` | The `bind` host for every site that names none and whose `listen` entries name no address. One address only. |
 | `dns_refresh` | `dns_refresh <duration> \| off` | Interval for resolving hostname upstreams again. The default is `30s`. `off` keeps the addresses resolved at startup. A bare number is refused. |

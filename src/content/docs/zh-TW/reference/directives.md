@@ -8,11 +8,11 @@ description: 本參考涵蓋的 Pingclairfile 指令與全域選項：語法、�
 
 每個條目都以固定的表頭開始：語法、沒寫這個指令時的預設值，以及它可以出現的位置。接著說明指令做什麼、拒絕什麼，以及與 Caddy 的不同之處。
 
-📌 本頁描述的是 **v0.3.0-alpha.1**。與 0.1.x 系列及 0.2.0 候選版不同的行為，會以 **0.2.0 變更** 標示；[升級](/zh-TW/start/upgrade/#️-020-的變更) 把這些變更集中在同一處。
+📌 本頁描述的是 **v0.3.0-alpha.2**。與 0.1.x 系列及 0.2.0 候選版不同的行為，會以 **0.2.0 變更** 標示；[升級](/zh-TW/start/upgrade/#️-020-的變更) 把這些變更集中在同一處。
 
 📖 本頁只涵蓋語言的一部分。沒有列在這裡的指令仍會由 `pingclair validate` 檢查，而伺服器沒有實作的指令會被指名拒絕，而不是接受後忽略。
 
-目前有六個 Caddy 標準指令會被指名拒絕，其中 `map` 是實際設定最常缺的一個：它把值算一次然後重複使用，而這裡沒有機械式的改寫方式。同樣被拒絕的還有 `tracing`（OpenTelemetry span）、`push`（HTTP/2 伺服器推送）、`invoke`（呼叫具名路由），以及兩個存取日誌指令 `log_append`（在紀錄中加一個欄位）與 `log_name`（逐請求選擇日誌記錄器）。每個拒絕都會指名該指令，因此搬遷時遇到的是清楚的句子，而不是靜默失效。
+目前仍有六個已辨識的 Caddy 標準指令名稱會在網站層級被指名拒絕：`tracing`（OpenTelemetry span）、`push`（主要瀏覽器已移除的 HTTP/2 伺服器推送）、`fs`（具名虛擬檔案系統；`file_server` 僅從本機檔案系統提供檔案）、已棄用的 `skip_log`（已由支援的 `log_skip` 取代），以及寫在網站頂層的 `copy_response` 與 `copy_response_headers`（這兩個指令僅在 `reverse_proxy` 的 `handle_response` 區塊內接受）。先前標為未實作的 `map`、`invoke`、`log_append` 與 `log_name` 則自 `v0.3.0-alpha.1` 起已支援。每個拒絕都會指名該指令，因此搬遷時遇到的是具體說明，而不是靜默失效。
 
 第三方 Caddy 模組的指令不會被視為拼寫錯誤（`Unknown directive`）或籠統的未實作錯誤。約 40 個常見外掛指令、全域選項與匹配器會點出所屬 Go 套件並給出明確回答：內建替代寫法（`Native`）、追蹤中的 issue（`Tracked`）、程序外架構建議（`OutOfProcess`）或附帶理由的明確拒絕（`Refused`）。執行 `pingclair adapt --report` 可以在不在第一個錯誤停下的情況下，一次列出整份設定檔案、目錄或標準輸入中的所有模組項目。
 
@@ -984,6 +984,7 @@ http://:8080 {
 | `ocsp_stapling` | `ocsp_stapling off` | 本建置不附 OCSP 回應，因此接受 off；裸指令與 on 被拒絕。 |
 | `renewal_window_ratio` | `renewal_window_ratio <ratio>` | 憑證生命週期中的續期比例，可由網站的 `tls` 覆寫。 |
 | `admin` | `admin [<address> [<token>]] [{ origins …; enforce_origin }] \| off` | 啟用 Admin API；預設位址為 `127.0.0.1:2019`。有權杖時，請求必須送出 `Authorization: Bearer <token>`；沒有權杖時，只接受迴路用戶端。沒有這個選項就沒有 Admin API（[Admin API](/zh-TW/reference/admin-api/)）。 |
+| `allow_empty` | `allow_empty` | 允許沒有 HTTP 網站、`layer4` 監聽器與 Admin API 的空設定；未設定時，驗證與啟動會拒絕空設定檔。 |
 | `auto_https` | `auto_https on \| off \| disable_redirects \| ignore_loaded_certs` | 控制自動 HTTPS 與 80 連接埠的重新導向。`disable_redirects` 不會綁定自動的 HTTP 連接埠。`disable_certs` 會被指名拒絕。 |
 | `default_bind` | `default_bind <host>` | 為沒有寫 `bind`、且 `listen` 沒有指定位址的每個網站提供 `bind` 主機。只能寫一個位址。 |
 | `dns_refresh` | `dns_refresh <duration> \| off` | 重新解析主機名稱上游的間隔。預設為 `30s`。`off` 會保留啟動時解析到的位址。單獨的數字會被拒絕。 |

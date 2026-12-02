@@ -4,7 +4,7 @@ h1_emoji: '🧠'
 description: Pingclairfile 的結構、它在任何請求抵達前如何被編譯與驗證、路由如何被選出，以及重載會改變什麼。
 ---
 
-Pingclair 在載入 Pingclairfile 時編譯設定，預先完成位址解析與匹配器編譯等工作，供後續請求使用。不支援或無效的設定會在載入時被拒絕。本頁說明 **v0.3.0-alpha.1** 的設定載入與重載方式。
+Pingclair 在載入 Pingclairfile 時編譯設定，預先完成位址解析與匹配器編譯等工作，供後續請求使用。不支援或無效的設定會在載入時被拒絕。本頁說明 **v0.3.0-alpha.2** 的設定載入與重載方式。
 
 ## 🗂️ 檔案由全域選項與網站區塊組成
 
@@ -96,8 +96,9 @@ import site example.com {
 - **未實作的名稱會被指名拒絕。** Pingclair 認得 Caddyfile 格式定義的每一個名稱。對於沒有實作的名稱，它會回報該功能不存在；絕不會把它當成拼錯的字，也絕不會默默忽略。
 - **不支援的選項會被拒絕。** `encode br` 是編譯錯誤，因為沒有串流式的 Brotli 編碼器；不會自動改用 gzip。
 - **語法正確但指向不存在的檔案，仍然是錯誤。** 伺服器儲存庫中的 `examples/full_featured.pingclair` 語法正確，但在它所指的憑證路徑不存在的機器上，`validate` 仍會拒絕它。
+- **空設定檔必須寫入 `allow_empty`。** 沒有 HTTP 網站、`layer4` 監聽器與啟用中的 Admin API 之設定，在驗證與啟動階段都會被拒絕，除非全域選項設定了 `{ allow_empty }`，以避免服務監管程式因行程正常結束並回傳 0 而陷入重啟迴圈。
 
-伺服器載入檔案時也會執行相同的檢查，重載時也一樣。
+伺服器載入檔案時也會執行相同的檢查，重載時也一樣。當設定編譯通過、且沒有任何 HTTP 監聽器需要終止 TLS（例如純明文網站或純 `layer4` 直通部署）時，啟動程序會記錄 `🔐 No listener terminates TLS; certificate store, ACME, and renewal are not initialized`，並略過開啟憑證儲存區、建立 ACME 狀態與啟動續期背景任務。
 
 ## 🔁 重載在不重啟的情況下替換設定
 

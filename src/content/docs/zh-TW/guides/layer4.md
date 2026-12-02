@@ -33,7 +33,7 @@ TLS 不會在此終止。上游收到用戶端的 ClientHello 並執行握手。
 
 ## 📌 語法相容性
 
-設定沿用 caddy-l4 `layer4` 區塊的結構。下表列出 `v0.3.0-alpha.1` 接受的
+設定沿用 caddy-l4 `layer4` 區塊的結構。下表列出 `v0.3.0-alpha.2` 接受的
 形式：
 
 | 形式 | 支援 |
@@ -236,6 +236,10 @@ pingclair validate /etc/Pingclair/Pingclairfile
 ```bash
 sudo pingclair run -c /etc/Pingclair/Pingclairfile
 ```
+
+當設定只包含 `layer4` 監聽器（或純明文 HTTP 網站）而沒有任何監聽器終止 TLS 時，
+啟動程序會記錄 `🔐 No listener terminates TLS; certificate store, ACME, and renewal are not initialized`，
+並略過開啟憑證儲存區，使純 Layer 4 轉送服務可在唯讀檔案系統環境下執行。
 
 後端 TLS 服務在 `127.0.0.1:9443` 監聽時，使用下列命令要求路由名稱：
 

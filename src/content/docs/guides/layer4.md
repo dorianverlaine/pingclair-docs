@@ -41,7 +41,7 @@ application-protocol content remain opaque bytes at this layer.
 ## 📌 Syntax compatibility
 
 The configuration follows the shape of a caddy-l4 `layer4` block. This table
-identifies the forms that `v0.3.0-alpha.1` accepts:
+identifies the forms that `v0.3.0-alpha.2` accepts:
 
 | Form | Support |
 | --- | --- |
@@ -255,6 +255,12 @@ Start Pingclair with that file:
 ```bash
 sudo pingclair run -c /etc/Pingclair/Pingclairfile
 ```
+
+When a configuration defines only `layer4` listeners (or plaintext HTTP sites)
+and no listener terminates TLS, startup logs `🔐 No listener terminates TLS;
+certificate store, ACME, and renewal are not initialized` and skips opening
+the certificate store, allowing a pure Layer 4 relay to run with a read-only
+filesystem.
 
 With a TLS backend listening on `127.0.0.1:9443`, request the routed name:
 
