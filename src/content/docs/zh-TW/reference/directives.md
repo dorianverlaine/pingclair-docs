@@ -563,6 +563,56 @@ example.com {
 }
 ```
 
+## maxmind_geolocation
+
+```text
+Syntax:   maxmind_geolocation {
+              db_path         <path>
+              allow_countries <code...>
+              deny_countries  <code...>
+              allow_asn       <asn...>
+              deny_asn        <asn...>
+          }
+Default:  disabled
+Context:  named matcher block (@name)
+```
+
+依照管理者提供的 MaxMind DB（`.mmdb`）檔案，依國家代碼或數字型自治系統編號（ASN）比對請求，語法與布林極性對齊 `porech/caddy-maxmind-geolocation`。查詢使用套用 `trusted_proxies` 後解析出的 `client_ip`，並會將 IPv4-mapped IPv6 位址正規化後同時涵蓋 IPv4 與 IPv6 流量。
+
+極性採上游允許清單語意：規則允許該用戶端時 `allow_*` 與 `deny_*` 回傳 `true`，`deny_*` 優先於 `allow_*`，缺失或空白的國家紀錄對映為 `UNK`，缺失的 ASN 紀錄對映為 `0`。若要搭配 `respond 403` 等阻擋動作，請外包 `not { maxmind_geolocation … }`。ASN 清單同時接受純數字（`64496`）與不分大小寫的 `AS` 前綴（`AS64496`）。
+
+Pingclair 依標準 MMDB 欄位路徑解碼，不檢查檔名或廠商中繼資料：國家讀取 `country.iso_code`、`country_code` 或兩字母純文字 `country`，ASN 讀取 `autonomous_system_number` 或 `asn`（`AS...`）。MaxMind GeoLite2、IP2Location LITE、IPinfo（Lite、Core、Plus 與 `country_asn`）、DB-IP 及自訂 `.mmdb` 檔案皆可使用相同設定載入。Pingclair 本身不隨附也不會自動下載任何資料庫；若採用 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 授權的 IP2Location LITE 檔案，請依授權要求保留署名（*"Pingclair uses the IP2Location LITE database for IP geolocation. https://www.ip2location.com"* 與 *"Pingclair uses the IP2Location ASN LITE database for autonomous system lookup. https://www.ip2location.com"*）。
+
+設定檔載入、`validate`、重載與 Admin `/load` 期間會檢查並將 `db_path` 緩衝至記憶體（一般檔案上限 512 MiB，不使用 `mmap`），並在多監聽器與資料庫未變動的重載之間共用，使請求路徑不進行磁碟 I/O。此版本不監看磁碟檔案異動，替換 `.mmdb` 後需重新載入或重啟程序才會切換。
+
+拒絕條件：缺少 `db_path`、規則清單全空、無效國家代碼（非兩位 ASCII 字母或 `UNK`）、非數字 ASN（例如 `AS-EXAMPLE`）、遺失／空白／損毀的 `.mmdb`（錯誤會標出 `db_path`）、結構不相容（例如以僅含國家資料的檔案搭配 ASN 規則），以及不支援的子指令（`allow_subdivisions`、`deny_subdivisions`、`allow_metro_codes`、`deny_metro_codes`、`allow_cities`、`deny_cities`）。另一套 `geoip2` 匹配器語法目前仍未實作。
+
+```caddyfile
+example.com {
+    @allowed_countries {
+        maxmind_geolocation {
+            db_path /var/lib/GeoIP/GeoLite2-Country.mmdb
+            allow_countries US TW
+        }
+    }
+
+    @blocked_asn {
+        not {
+            maxmind_geolocation {
+                db_path /var/lib/GeoIP/GeoLite2-ASN.mmdb
+                deny_asn 64496 AS64512
+            }
+        }
+    }
+
+    respond @blocked_asn 403
+    reverse_proxy @allowed_countries 127.0.0.1:8080
+    respond 403
+}
+```
+
+同時包含國家與 ASN 欄位的合併 `.mmdb` 檔案（例如 `ipinfo_lite.mmdb`）可在同一個 `maxmind_geolocation` 區塊內混用國家與 ASN 規則。
+
 ## metrics
 
 ```text

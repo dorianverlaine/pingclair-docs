@@ -791,6 +791,88 @@ example.com {
 }
 ```
 
+## maxmind_geolocation
+
+```text
+Syntax:   maxmind_geolocation {
+              db_path         <path>
+              allow_countries <code...>
+              deny_countries  <code...>
+              allow_asn       <asn...>
+              deny_asn        <asn...>
+          }
+Default:  disabled
+Context:  named matcher block (@name)
+```
+
+Matches requests by country code or numeric Autonomous System Number (ASN)
+against an operator-supplied MaxMind DB (`.mmdb`) file, following
+`porech/caddy-maxmind-geolocation` syntax and polarity. Lookups query
+`client_ip` after `trusted_proxies` is applied and canonicalize IPv4-mapped
+IPv6 addresses for both IPv4 and IPv6 traffic.
+
+Boolean polarity matches upstream permit-list semantics: `allow_*` and `deny_*`
+return `true` when the client is permitted by the rule, `deny_*` takes
+precedence over `allow_*`, missing or empty country records map to `UNK`, and
+missing ASN records map to `0`. Wrap the matcher in
+`not { maxmind_geolocation … }` when guarding a blocking handler such as
+`respond 403`. ASN rules accept bare integers (`64496`) and case-insensitive
+`AS` prefixes (`AS64496`).
+
+Pingclair decodes records by standard MMDB field paths rather than filenames or
+vendor metadata, reading `country.iso_code`, `country_code`, or flat two-letter
+`country` for countries and `autonomous_system_number` or `asn` (`AS...`) for
+ASNs. MaxMind GeoLite2, IP2Location LITE, IPinfo (Lite, Core, Plus, and
+`country_asn`), DB-IP, and custom `.mmdb` databases load with the same
+configuration. Pingclair does not bundle or download geolocation databases; when
+using IP2Location LITE files under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), include the
+required attribution (*"Pingclair uses the IP2Location LITE database for IP
+geolocation. https://www.ip2location.com"* and *"Pingclair uses the IP2Location
+ASN LITE database for autonomous system lookup. https://www.ip2location.com"*).
+
+`db_path` is inspected and buffered in memory (regular files up to 512 MiB,
+without `mmap`) during `validate`, startup, reload, and Admin `/load`, and shared
+across listeners and unchanged reloads so request evaluation performs no disk
+I/O. There is no live file watcher: replacing an `.mmdb` file on disk requires a
+configuration reload or process restart.
+
+Refusals: missing `db_path`, an empty rule set, invalid country codes (outside
+two ASCII letters or `UNK`), non-numeric ASN tokens (such as `AS-EXAMPLE`),
+missing/empty/corrupt `.mmdb` files (naming `db_path`), schema mismatches such
+as pairing ASN rules with a country-only database, and unsupported subdirectives
+(`allow_subdivisions`, `deny_subdivisions`, `allow_metro_codes`,
+`deny_metro_codes`, `allow_cities`, `deny_cities`). The separate `geoip2`
+matcher syntax remains unimplemented.
+
+```caddyfile
+example.com {
+    @allowed_countries {
+        maxmind_geolocation {
+            db_path /var/lib/GeoIP/GeoLite2-Country.mmdb
+            allow_countries US TW
+        }
+    }
+
+    @blocked_asn {
+        not {
+            maxmind_geolocation {
+                db_path /var/lib/GeoIP/GeoLite2-ASN.mmdb
+                deny_asn 64496 AS64512
+            }
+        }
+    }
+
+    respond @blocked_asn 403
+    reverse_proxy @allowed_countries 127.0.0.1:8080
+    respond 403
+}
+```
+
+Combined `.mmdb` files that carry both country and ASN fields (such as
+`ipinfo_lite.mmdb`) accept country and ASN rules together in a single
+`maxmind_geolocation` block.
+
 ## metrics
 
 ```text
