@@ -842,29 +842,29 @@ two ASCII letters or `UNK`), non-numeric ASN tokens (such as `AS-EXAMPLE`),
 missing/empty/corrupt `.mmdb` files (naming `db_path`), schema mismatches such
 as pairing ASN rules with a country-only database, and unsupported subdirectives
 (`allow_subdivisions`, `deny_subdivisions`, `allow_metro_codes`,
-`deny_metro_codes`, `allow_cities`, `deny_cities`). The separate `geoip2`
-matcher syntax remains unimplemented.
+`deny_metro_codes`, `allow_cities`, `deny_cities`). The separate `geoip2` / `geoip2_vars` placeholder
+and city-lookup directives remain unimplemented.
 
 ```caddyfile
 example.com {
-    @allowed_countries {
-        maxmind_geolocation {
-            db_path /var/lib/GeoIP/GeoLite2-Country.mmdb
-            allow_countries US TW
-        }
-    }
-
-    @blocked_asn {
+    @country_denied {
         not {
             maxmind_geolocation {
-                db_path /var/lib/GeoIP/GeoLite2-ASN.mmdb
-                deny_asn 64496 AS64512
+                db_path "/var/lib/GeoIP/GeoLite2-Country.mmdb"
+                deny_countries KP RU
             }
         }
     }
 
-    respond @blocked_asn 403
-    reverse_proxy @allowed_countries 127.0.0.1:8080
+    @allowed_asn {
+        maxmind_geolocation {
+            db_path "/var/lib/GeoIP/GeoLite2-ASN.mmdb"
+            allow_asn 64496 AS64512
+        }
+    }
+
+    respond @country_denied 403
+    reverse_proxy @allowed_asn 127.0.0.1:8080
     respond 403
 }
 ```

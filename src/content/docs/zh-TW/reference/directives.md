@@ -585,28 +585,28 @@ Pingclair 依標準 MMDB 欄位路徑解碼，不檢查檔名或廠商中繼資�
 
 設定檔載入、`validate`、重載與 Admin `/load` 期間會檢查並將 `db_path` 緩衝至記憶體（一般檔案上限 512 MiB，不使用 `mmap`），並在多監聽器與資料庫未變動的重載之間共用，使請求路徑不進行磁碟 I/O。此版本不監看磁碟檔案異動，替換 `.mmdb` 後需重新載入或重啟程序才會切換。
 
-拒絕條件：缺少 `db_path`、規則清單全空、無效國家代碼（非兩位 ASCII 字母或 `UNK`）、非數字 ASN（例如 `AS-EXAMPLE`）、遺失／空白／損毀的 `.mmdb`（錯誤會標出 `db_path`）、結構不相容（例如以僅含國家資料的檔案搭配 ASN 規則），以及不支援的子指令（`allow_subdivisions`、`deny_subdivisions`、`allow_metro_codes`、`deny_metro_codes`、`allow_cities`、`deny_cities`）。另一套 `geoip2` 匹配器語法目前仍未實作。
+拒絕條件：缺少 `db_path`、規則清單全空、無效國家代碼（非兩位 ASCII 字母或 `UNK`）、非數字 ASN（例如 `AS-EXAMPLE`）、遺失／空白／損毀的 `.mmdb`（錯誤會標出 `db_path`）、結構不相容（例如以僅含國家資料的檔案搭配 ASN 規則），以及不支援的子指令（`allow_subdivisions`、`deny_subdivisions`、`allow_metro_codes`、`deny_metro_codes`、`allow_cities`、`deny_cities`）。另一套 `geoip2` / `geoip2_vars` 佔位符與城市查詢指令目前仍未實作。
 
 ```caddyfile
 example.com {
-    @allowed_countries {
-        maxmind_geolocation {
-            db_path /var/lib/GeoIP/GeoLite2-Country.mmdb
-            allow_countries US TW
-        }
-    }
-
-    @blocked_asn {
+    @country_denied {
         not {
             maxmind_geolocation {
-                db_path /var/lib/GeoIP/GeoLite2-ASN.mmdb
-                deny_asn 64496 AS64512
+                db_path "/var/lib/GeoIP/GeoLite2-Country.mmdb"
+                deny_countries KP RU
             }
         }
     }
 
-    respond @blocked_asn 403
-    reverse_proxy @allowed_countries 127.0.0.1:8080
+    @allowed_asn {
+        maxmind_geolocation {
+            db_path "/var/lib/GeoIP/GeoLite2-ASN.mmdb"
+            allow_asn 64496 AS64512
+        }
+    }
+
+    respond @country_denied 403
+    reverse_proxy @allowed_asn 127.0.0.1:8080
     respond 403
 }
 ```
