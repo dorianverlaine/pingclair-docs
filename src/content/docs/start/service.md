@@ -24,11 +24,13 @@ Type=notify
 NotifyAccess=main
 User=pingclair
 Group=pingclair
+RuntimeDirectory=pingclair
+RuntimeDirectoryMode=0700
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 Environment="RUST_LOG=info"
 ExecStart=/usr/local/bin/pingclair run /etc/Pingclair/Pingclairfile
-ExecReload=/bin/kill -USR1 $MAINPID
+ExecReload=/usr/local/bin/pingclair service apply-reload
 WorkingDirectory=/var/lib/pingclair
 Restart=on-failure
 RestartPreventExitStatus=1
@@ -57,13 +59,17 @@ These settings control readiness, permissions, reloads, and restarts:
   unit failed. The server compiles the file itself before binding listeners and
   exits 1 on a refused configuration — the exit code the restart policy
   prevents.
-- `ExecReload` sends `SIGUSR1` to reload the configuration. `SIGHUP` is ignored; a unit that sent it
-  reported success
-  while the old configuration kept serving
-  ([issue #66](https://github.com/dorianverlaine/pingclair/issues/66)). Because
-  `systemd` can only observe that `kill` exited, the server publishes its
-  reload result on the unit's status line — `Serving (reloaded 1 listener(s) in
-  323.341µs)`, or `Reload rejected: …` — visible in `systemctl status`. The
+- `RuntimeDirectory=pingclair` (`0700`) and
+  `ExecReload=/usr/local/bin/pingclair service apply-reload`: instead of sending
+  an asynchronous `kill` signal that always exits `0` before the server compiles
+  the file, `ExecReload` connects to the `0600` Unix control socket at
+  `/run/pingclair/control.sock`, runs the disk-reload path synchronously, updates
+  the unit's status line (`Serving (reloaded …)`,
+  `Reload rejected (restart required): …`, `Reload rejected: …`, or
+  `Reload failed: …`), and exits non-zero whenever the new configuration was
+  not applied ([issue #349](https://github.com/dorianverlaine/pingclair/issues/349)).
+  Direct `SIGUSR1` continues to run the same reload path, and `SIGHUP` stays
+  ignored ([issue #66](https://github.com/dorianverlaine/pingclair/issues/66)). The
   [reload section](#-what-a-reload-means) below covers this in detail.
 - `Restart=on-failure` with `RestartPreventExitStatus=1` and `RestartSec=5s`:
   exit code 1 means the configuration or the certificate store could not be
@@ -107,21 +113,25 @@ unit, and `systemd-analyze verify` reports no warnings for it on either path.
 ## 🔁 What a reload means
 
 An edited `/etc/Pingclair/Pingclairfile` reaches the running server through one
-signal, and two commands send it.
+disk-reload path, driven either synchronously by `systemd` or asynchronously by
+`SIGUSR1`.
 
-`SIGUSR1` is the reload signal and requires no configuration:
+`pc service reload` — or `sudo systemctl reload pingclair`, which runs the same
+unit command — invokes `pingclair service apply-reload` against the `0600`
+Unix control socket at `/run/pingclair/control.sock`. Unlike an async `kill`, it
+waits for the server's verdict and exits non-zero if the reload was rejected,
+failed validation, or ignored (for example after an Admin API `/load` took
+ownership).
+
+`SIGUSR1` remains available when you want to signal the process directly
+without the control socket (for example outside `systemd` when no control
+socket is configured):
 
 ```bash
 sudo kill -USR1 "$(systemctl show -p MainPID --value pingclair)"
 ```
 
-`pc service reload` — or `sudo systemctl reload pingclair`, which is the same
-call — sends that signal for you. The unit's `ExecReload` is
-`/bin/kill -USR1 $MAINPID`, so this command performs the intended reload. A unit
-that sent `SIGHUP` instead reported success and applied nothing, which is what
-[issue #66](https://github.com/dorianverlaine/pingclair/issues/66) recorded.
-
-`pingclair reload` reaches the same code through the Admin API and reports
+`pingclair reload` reaches the same publisher through the Admin API and reports
 whether the server accepted the file. This path requires the `admin` option from
 the global options block:
 
@@ -133,27 +143,27 @@ the global options block:
 Error: ❌ Reload failed (400): HTTP/1.1 400 Bad Request
 ```
 
-`systemctl reload` can report one thing only: that `kill` delivered the signal.
-The server reads the file afterwards and reports the reload result on the
-unit's status line and in the journal. `pc service reload` reports signal
-delivery and provides commands for checking the reload result:
+When `pc service reload` succeeds, it reports the updated status directly:
 
 ```text
 $ sudo pc service reload
-✅ Reload signal delivered to pingclair.service
-ℹ️  The result lands a moment later: `systemctl status pingclair`
-   or `journalctl -u pingclair -n 20`
-$ systemctl status pingclair --no-pager | grep Status
-     Status: "Serving (reloaded 1 listener(s) in 323.341µs)"
+✅ Service reloaded successfully — Serving (reloaded 1 listener(s) in 323.341µs)
 ```
 
-If the server cannot apply the new configuration, the previous configuration
-remains active and the status line identifies the rejected change.
-Moving the site from `:80` to `:8080` is the common case, because listener
-topology is rebuilt with the sockets at startup:
+If the server cannot apply the new configuration, both `systemctl reload
+pingclair` and `pc service reload` fail with a non-zero exit status while
+leaving the previous configuration active, and `pc service reload` prints the
+rejection reason right away (adding restart guidance only when a restart is
+required). Moving the site from `:80` to `:8080`, or changing a global option
+such as `email`, requires a restart:
 
 ```text
-     Status: "Reload rejected: listener topology changed (added: ["[::]:8080"], removed: ["[::]:80"]); restart Pingclair to rebuild H1, H2, H3, and TLS together"
+$ sudo pc service reload
+Job for pingclair.service failed.
+See "systemctl status pingclair.service" and "journalctl -xeu pingclair.service" for details.
+Error: ❌ Reload rejected (restart required): global options changed; restart Pingclair so every process-wide policy is rebuilt
+💡 Previous configuration remains active, unchanged.
+🔁 Restart required: run `sudo systemctl restart pingclair` (or `sudo pc service restart`)
 ```
 
 A configuration that fails compilation leaves the previous configuration

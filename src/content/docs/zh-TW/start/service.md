@@ -22,11 +22,13 @@ Type=notify
 NotifyAccess=main
 User=pingclair
 Group=pingclair
+RuntimeDirectory=pingclair
+RuntimeDirectoryMode=0700
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 Environment="RUST_LOG=info"
 ExecStart=/usr/local/bin/pingclair run /etc/Pingclair/Pingclairfile
-ExecReload=/bin/kill -USR1 $MAINPID
+ExecReload=/usr/local/bin/pingclair service apply-reload
 WorkingDirectory=/var/lib/pingclair
 Restart=on-failure
 RestartPreventExitStatus=1
@@ -45,8 +47,8 @@ NoNewPrivileges=true
 - 這裡刻意沒有 `PINGCLAIR_TLS_STORE`。服務帳號的家目錄是 `/var/lib/pingclair`，憑證自然落在 `/var/lib/pingclair/.local/share/pingclair`：這是二進位檔的預設值、安裝程式建立並遷移進去的目錄，也是 `pingclair
   environ` 印出的路徑。再多指定一個儲存區，等於替一個已有答案的問題硬塞第二個答案。
 - unit 不使用 `ExecStartPre` 執行 `validate`，因為 `RestartPreventExitStatus=` 只適用於主行程，無法阻止失敗的前置命令被持續重試。伺服器會在綁定監聽器前編譯設定；無效設定以結束碼 1 終止，讓 unit 保持失敗狀態。
-- `ExecReload` 送出 `SIGUSR1`，伺服器把這個訊號視為「重新讀取檔案」。`SIGHUP` 會被刻意忽略；曾有 unit 送出它，回報成功，舊設定卻繼續在提供服務（[issue #66](https://github.com/dorianverlaine/pingclair/issues/66)）。由於 `systemd` 只能看到 `kill` 結束了，伺服器會把它對檔案的處理結果發布在這個 unit 的狀態列上——`Serving (reloaded 1
-  listener(s) in 323.341µs)` 或 `Reload rejected: …`——`systemctl status` 會顯示出來。完整說明見下方的[重載一節](#-重載意味著什麼)。
+- `RuntimeDirectory=pingclair`（`0700`）與
+  `ExecReload=/usr/local/bin/pingclair service apply-reload`：不再使用送完就總是回傳結束碼 `0` 的非同步 `kill` 訊號，而是由 `ExecReload` 連線至 `/run/pingclair/control.sock`（`0600`）同步執行重載、將判定結果寫入 unit 狀態列（`Serving (reloaded …)`、`Reload rejected (restart required): …`、`Reload rejected: …` 或 `Reload failed: …`），並在未能套用新設定時以非零結束碼返回（[issue #349](https://github.com/dorianverlaine/pingclair/issues/349)）。直接對行程送出 `SIGUSR1` 仍走同一段重載邏輯，`SIGHUP` 繼續被刻意忽略（[issue #66](https://github.com/dorianverlaine/pingclair/issues/66)）。完整說明見下方的[重載一節](#-重載意味著什麼)。
 - `Restart=on-failure` 搭配 `RestartPreventExitStatus=1` 與 `RestartSec=5s`：結束碼 1 代表設定或憑證儲存區完全無法使用，所以 unit 會停在 `failed`，等維運人員查看，而不是每五秒重試一次。其他任何失敗都會重啟。
 - `ProtectSystem=full`、`PrivateTmp`、`NoNewPrivileges`、`LimitNPROC` 與 `LimitNOFILE`：伺服器只拿到它需要的檔案系統視野與行程限制，僅此而已。
 
@@ -78,15 +80,15 @@ NoNewPrivileges=true
 
 ## 🔁 重載意味著什麼
 
-修改過的 `/etc/Pingclair/Pingclairfile` 透過一個訊號送達執行中的伺服器，有兩個命令會送出它。
+修改過的 `/etc/Pingclair/Pingclairfile` 會透過同一條磁碟重載流程套用，可由 `systemd` 同步觸發，或以 `SIGUSR1` 非同步觸發。
 
-`SIGUSR1` 就是重載訊號，它本身不需要任何設定：
+`pc service reload`——或是完全相同的 `sudo systemctl reload pingclair`——會透過 unit 的 `ExecReload`（`pingclair service apply-reload`）連線到 `/run/pingclair/control.sock`（`0600`）同步等待伺服器回傳結果；一旦重載被拒絕、編譯失敗或被忽略（例如 Admin API `/load` 已接管設定），命令會直接回傳非零結束碼。
+
+不依賴控制 socket 時，仍可直接對主行程送出 `SIGUSR1`：
 
 ```bash
 sudo kill -USR1 "$(systemctl show -p MainPID --value pingclair)"
 ```
-
-`pc service reload`——或是完全相同的 `sudo systemctl reload pingclair`——會替你送出這個訊號。unit 的 `ExecReload` 是 `/bin/kill -USR1 $MAINPID`，所以最直覺的那個命令現在就是能用的那個；過去送出 `SIGHUP` 的 unit 會回報成功卻什麼都沒套用，這正是 [issue #66](https://github.com/dorianverlaine/pingclair/issues/66) 記錄的問題。
 
 `pingclair reload` 透過 Admin API 走到同一段程式碼，並回報伺服器對檔案的判定，因此需要全域選項區塊裡的 `admin` 選項：
 
@@ -98,21 +100,22 @@ sudo kill -USR1 "$(systemctl show -p MainPID --value pingclair)"
 Error: ❌ Reload failed (400): HTTP/1.1 400 Bad Request
 ```
 
-`systemctl reload` 只能回報一件事：`kill` 送達了訊號。伺服器是在那之後才讀取檔案，所以判定結果會改送到 unit 的狀態列與 journal。`pc service reload` 會照實這樣說，而不是宣稱設定已經套用：
+`pc service reload` 成功時會直接印出更新後的狀態：
 
 ```text
 $ sudo pc service reload
-✅ Reload signal delivered to pingclair.service
-ℹ️  The result lands a moment later: `systemctl status pingclair`
-   or `journalctl -u pingclair -n 20`
-$ systemctl status pingclair --no-pager | grep Status
-     Status: "Serving (reloaded 1 listener(s) in 323.341µs)"
+✅ Service reloaded successfully — Serving (reloaded 1 listener(s) in 323.341µs)
 ```
 
-執行中的伺服器無法套用新檔案的要求時，舊設定會繼續提供服務，狀態列會指出哪一項變更被拒絕。最常見的情況是把網站從 `:80` 搬到 `:8080`，因為監聽器拓撲在啟動時就連同 socket 一起定型了：
+執行中的伺服器無法套用新檔案的要求時，舊設定會繼續提供服務，`systemctl reload pingclair` 與 `pc service reload` 都會以非零結束碼失敗，且 `pc service reload` 會直接印出拒絕原因（僅在需要重啟時才附上重啟建議；例如把監聽器從 `:80` 搬到 `:8080`，或修改 `email` 等全域選項）：
 
 ```text
-     Status: "Reload rejected: listener topology changed (added: ["[::]:8080"], removed: ["[::]:80"]); restart Pingclair to rebuild H1, H2, H3, and TLS together"
+$ sudo pc service reload
+Job for pingclair.service failed.
+See "systemctl status pingclair.service" and "journalctl -xeu pingclair.service" for details.
+Error: ❌ Reload rejected (restart required): global options changed; restart Pingclair so every process-wide policy is rebuilt
+💡 Previous configuration remains active, unchanged.
+🔁 Restart required: run `sudo systemctl restart pingclair` (or `sudo pc service restart`)
 ```
 
 不論走哪條路，無法編譯的設定都只會讓舊設定繼續跑，網站照常回應。請先驗證：

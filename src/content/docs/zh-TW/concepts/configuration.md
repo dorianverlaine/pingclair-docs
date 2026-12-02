@@ -103,11 +103,11 @@ import site example.com {
 
 重載會重新讀取檔案、編譯，並在行程持續執行的同時把結果換上去。如果新檔案編譯失敗，先前的設定會繼續提供服務。要求重載有三種方式：
 
-- `pc service reload`（或 `systemctl reload pingclair`）透過已安裝的 unit 送出 `SIGUSR1`。
-- `sudo kill -USR1 "$(systemctl show -p MainPID --value pingclair)"` 直接送出同一個訊號。
+- `pc service reload`（或 `systemctl reload pingclair`）透過 unit 的控制 socket（`/run/pingclair/control.sock`）同步執行 `pingclair service apply-reload`，被拒時以非零結束碼退出。
+- `sudo kill -USR1 "$(systemctl show -p MainPID --value pingclair)"` 以 `SIGUSR1` 非同步觸發同一套磁碟重載流程。
 - `pingclair reload` 透過 Admin API 進行，並印出伺服器的判定結果。它需要 `admin` 全域選項。
 
-`systemctl reload` 只能回報訊號已送達，所以伺服器的判定結果會出現在 unit 的狀態列與 journal 中。
+伺服器在每一條重載路徑都會把判定結果寫入 unit 狀態列與 journal；同步執行的 `pc service reload` 與 `systemctl reload` 也會直接把拒絕結果反映到結束碼上。
 
 有些變更無法透過重載套用；這時伺服器會拒絕重載並保留舊設定，而不是只套用其中一部分：
 

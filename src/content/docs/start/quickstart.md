@@ -180,17 +180,17 @@ sudo pc service reload
 curl -i http://localhost/
 ```
 
-`pc service reload` requests a configuration reload by sending
-`SIGUSR1`. `pingclair reload` reaches the same code through the Admin API and
-reports the reload result, but it requires the `admin` global option.
-`sudo kill -USR1 "$(systemctl show -p MainPID --value pingclair)"` sends the
-signal directly, with no Admin API needed.
+`pc service reload` (and `systemctl reload pingclair`) invokes `pingclair
+service apply-reload` against the unit's control socket, waits synchronously for
+the verdict, and exits non-zero with the reason if the reload is rejected or
+fails. `pingclair reload` reaches the same publisher through the Admin API, which
+requires the `admin` global option. `sudo kill -USR1 "$(systemctl show -p
+MainPID --value pingclair)"` triggers the same disk reload asynchronously
+without waiting for the exit verdict.
 
-Validate first either way, and check the result afterwards. `systemctl reload`
-reports only that the signal was delivered; the reload result — applied, or
-refused with a reason — appears on the unit's status line and in the journal. A
-refused reload leaves the previous configuration serving.
-[Run it as a service](/start/service/#-what-a-reload-means) covers the details.
+Validate first either way. Any refused reload leaves the previous configuration
+serving. [Run it as a service](/start/service/#-what-a-reload-means) covers the
+details.
 
 <span id="️-when-it-does-not-work"></span>
 
