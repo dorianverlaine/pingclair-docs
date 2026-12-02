@@ -1,45 +1,52 @@
 ---
 title: Project status
 h1_emoji: '📌'
-description: What the v0.3.0-alpha.1 preview supports, what it refuses by design, which limitations remain, and how to prepare for an upgrade.
+description: What the v0.3.0-alpha.2 preview supports, what it refuses by design, which limitations remain, and how to prepare for an upgrade.
 ---
 
 This page identifies the behavior and known limitations of
-**v0.3.0-alpha.1**, the first preview of the 0.3 line. Read it before using the
+**v0.3.0-alpha.2**, the second preview of the 0.3 line. Read it before using the
 preview outside a development or staging deployment.
 
-## 📌 The 0.3.0-alpha.1 preview
+## 📌 The 0.3.0-alpha.2 preview
 
-`v0.3.0-alpha.1` is a prerelease. The latest stable release remains
+`v0.3.0-alpha.2` is a prerelease. The latest stable release remains
 **v0.2.3**, and `latest` installation and container tags continue to follow
 stable releases. The [changelog](https://github.com/dorianverlaine/pingclair/blob/main/CHANGELOG.md)
 records the complete changes and upgrade notes.
 
-The preview adds:
+The 0.3 preview series adds:
 
 - raw TCP routing under a global `layer4` block, with TLS ClientHello SNI and
   ALPN matching, source-IP matching, static and dynamic A/AAAA upstreams, and
-  bounded forwarding;
-- Layer 4 connection admission, session logs, and `l4_*` metrics;
-- mirrored Caddyfile behavior for site-address and HTTPS-port validation;
-- `map`, `invoke`, request-scoped access-log fields, and `reverse_proxy` inside
-  `handle_errors`; and
-- transport fixes for stalled request-body writes, upgraded half-closes, and
-  HTTP/3 protocol-error reporting.
+  bounded forwarding (`alpha.1`);
+- Layer 4 connection admission, session logs, and `l4_*` metrics (`alpha.1`);
+- mirrored Caddyfile behavior for site-address and HTTPS-port validation,
+  `map`, `invoke`, request-scoped access-log fields, and `reverse_proxy` inside
+  `handle_errors` (`alpha.1`);
+- dynamic `trusted_proxies cloudflare` CIDR fetching, GeoIP matching
+  (`maxmind_geolocation`), and GeoIP variables (`geoip2` and `geoip2_vars`)
+  (`alpha.2`);
+- Unicode IDN normalization to lowercase ASCII A-labels, synchronous
+  `pc service reload` over `/run/pingclair/control.sock`, and third-party Caddy
+  module diagnostics including `pingclair adapt --report` (`alpha.2`); and
+- `allow_empty` validation for empty configurations, lazy TLS certificate store
+  initialization when no listener terminates TLS, and transport fixes across
+  HTTP/1.1, HTTP/2, and HTTP/3.
 
 ## ✅ What the preview supports
 
 | Area | Support |
 | --- | --- |
 | HTTP | HTTP/1.1, HTTP/2, and HTTP/3 from one configuration. |
-| TLS | Public ACME certificates, a persistent internal authority, manual certificate files, and TLS passthrough on Layer 4 listeners. |
+| TLS | Public ACME certificates, a persistent internal authority, manual certificate files, and TLS passthrough on Layer 4 listeners; certificate storage is initialized only when a listener terminates TLS. |
 | Static files | Compression, ranges, conditional requests, precompressed files, and Markdown negotiation. |
-| Reverse proxy | Multiple upstreams, load-balancing policies, health checks, retries, circuit breakers, and bounded overload queues. |
+| Reverse proxy | Multiple upstreams, load-balancing policies, health checks, retries, circuit breakers, bounded overload queues, and `trusted_proxies cloudflare`. |
 | FastCGI | `php_fastcgi` on HTTP/1.1, HTTP/2, and HTTP/3. |
 | Layer 4 | TCP routing by TLS SNI, ALPN, or source address; static and dynamic DNS upstreams; bounded admission and relay; logs and metrics. |
 | Observability | Structured access logs, process logs, and Prometheus metrics for HTTP and Layer 4. |
-| Administration | Admin API reads, configuration loading, and reload. |
-| Configuration | Caddyfile structure, with nginx names for capabilities Caddy does not define. |
+| Administration | Admin API reads, configuration loading, reload, and synchronous `pc service reload`. |
+| Configuration | Caddyfile structure, with `maxmind_geolocation`, `geoip2`/`geoip2_vars`, IDN normalization, `{ allow_empty }` opt-in for idle configs, and nginx names where Caddy has no equivalent. |
 
 ## 🛡️ Names the server refuses by design
 
@@ -103,7 +110,7 @@ in [#345](https://github.com/dorianverlaine/pingclair/issues/345) and
 
 The default installer keeps selecting the latest stable release. Follow
 [Upgrading and removing](/start/upgrade/) to install the exact
-`v0.3.0-alpha.1` binary or container tag, validate a staged configuration, and
+`v0.3.0-alpha.2` binary or container tag, validate a staged configuration, and
 retain a rollback path.
 
 ## 🐛 Reporting a defect

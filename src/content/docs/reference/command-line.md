@@ -16,7 +16,7 @@ a value that can be repeated. Every command accepts `--help`, and
 `pingclair help <command>` prints the same text. Running the binary with no
 command prints the list of commands.
 
-📌 This page describes **v0.3.0-alpha.1**. Behavior that changed from the 0.1.x line and
+📌 This page describes **v0.3.0-alpha.2**. Behavior that changed from the 0.1.x line and
 the 0.2.0 release candidates is marked **Changed in 0.2.0**.
 
 The installer also links the binary as `pc`, so commands can also be invoked as
@@ -184,10 +184,12 @@ entries.
 
 Every compiled module reports `package_url` as `pingclair`. Built-in
 features corresponding to a third-party Caddy module
-(`pingclair.handlers.rate_limit`, `pingclair.layer4`, and
-`dns.providers.cloudflare`) also include a `caddy_module` field in `--json`
-output and append `caddy_module=<package>` in `--packages` output naming the
-corresponding Caddy Go package.
+(`pingclair.handlers.rate_limit`, `pingclair.layer4`,
+`dns.providers.cloudflare`, `pingclair.ip_sources.cloudflare`,
+`pingclair.matchers.maxmind_geolocation`, `pingclair.geoip2`, and
+`pingclair.handlers.geoip2_vars`) also include a `caddy_module` field in
+`--json` output and append `caddy_module=<package>` in `--packages` output
+naming the corresponding Caddy Go package.
 
 The admin API appears under Caddy's own names, and only for the parts that
 answer here: `admin.api.load`, `admin.api.metrics` and
@@ -473,7 +475,7 @@ syntax.
 ## pingclair version
 
 Prints the version. A release binary prints its tag, such as
-`v0.3.0-alpha.1`. A
+`v0.3.0-alpha.2`. A
 binary built from `main` prints `v0.0.0-dev+<commit>`, or `v0.0.0-dev` when it
 was built without a git checkout; `build-info` and `list-modules --versions`
 report the same string.

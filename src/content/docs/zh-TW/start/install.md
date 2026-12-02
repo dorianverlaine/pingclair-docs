@@ -7,11 +7,12 @@ description: 用發行版二進位檔、Docker 或原始碼把 Pingclair 裝到 
 ---
 
 Pingclair 以單一 Linux 二進位檔發布。本頁說明 **v0.2.3** 穩定版與
-v0.3.0-alpha.1 預覽版的安裝步驟、檔案位置與服務檢查方式。
+v0.3.0-alpha.2 預覽版的安裝步驟、檔案位置與服務檢查方式。
 
 ## 🧾 你需要準備的
 
 - 一台 `x86_64` 或 `aarch64` 的 Linux 主機；兩種架構都有發行版二進位檔。
+- 執行預先建置的動態連結 Linux 發行版壓縮檔需要 `glibc` 2.39 或更新版本，以及 GNU C++ 執行期函式庫（`libstdc++.so.6`、`libgcc_s.so.1`、`libm.so.6` 與 `libc.so.6`）。較舊的發行版或極簡容器（`FROM scratch` 或 distroless）無法直接執行發行版二進位檔，請改用公開容器映像檔或從原始碼編譯。
 - `sudo` 或 root 權限：安裝程式會寫入 `/usr/local/bin`、`/etc/Pingclair`、`/var/lib/pingclair` 與 `/etc/systemd/system`。
 - 走服務路線需要 `systemd`。沒有 `systemd` 的主機，請改用 Docker，或在前景執行伺服器；兩者下面都有說明。
 - 如果要取得公開憑證，80 與 443 連接埠必須能從網際網路連到（[HTTPS](/zh-TW/start/https/)）。在雲端執行個體上，這通常也代表要在供應商的防火牆裡開放它們。
@@ -35,7 +36,7 @@ curl -fsSL https://releases.pingclair.com/pingclair/install.sh | sudo bash -s --
 ```
 
 命令會讀取 `releases.pingclair.com` 上的 `channels/prerelease`，並用該頻道公布的
-SHA-256 驗證選取的封存檔。目前的預覽版是 `v0.3.0-alpha.1`。這也可用於全新主機，
+SHA-256 驗證選取的封存檔。目前的預覽版是 `v0.3.0-alpha.2`。這也可用於全新主機，
 或在既有安裝上升級，同時保留設定與 TLS store。預覽版不是正式生產支援通道。
 如果無法連到 R2 主機，安裝器會選取 GitHub 上標記為 prerelease 的最新發行版，並驗證
 其公布的校驗和檔案。
@@ -86,7 +87,7 @@ pingclair version
 ```
 
 穩定版安裝會顯示 `v0.2.3`；使用 `--prerelease` 時，目前會顯示
-`v0.3.0-alpha.1`。`pc version` 會顯示相同版本。接著檢查服務狀態：
+`v0.3.0-alpha.2`。`pc version` 會顯示相同版本。接著檢查服務狀態：
 
 ```bash
 pc service status
@@ -148,7 +149,7 @@ curl -i http://localhost/
 - **不要加 `command:`。** 映像檔的預設值已經是 `run /etc/pingclair/Pingclairfile`，覆寫它就會取代這個命令。
 - **掛載整個 `/var/lib/pingclair`，而不只是憑證目錄。** 儲存區會在憑證旁邊保存狀態，只掛載一部分的容器在重建後就會遺失這些狀態。
 - **固定使用已發行的 tag。** `latest` 會跟著最新的穩定發行版走；正式環境應該像範例一樣
-  寫明版本。若目前要測試預覽版，請使用 `v0.3.0-alpha.1`。公開的 tag 列在
+  寫明版本。若目前要測試預覽版，請使用 `v0.3.0-alpha.2`。公開的 tag 列在
   [套件頁面](https://github.com/dorianverlaine/pingclair/pkgs/container/pingclair)上。
 
 如果你的使用者不在 `docker` 群組裡，請在命令前加上 `sudo`，或用 `sudo usermod -aG docker "$USER"` 加入群組一次，再開啟新的登入工作階段。在 Ubuntu 上，`docker compose` 外掛來自 `docker-compose-v2` 套件。

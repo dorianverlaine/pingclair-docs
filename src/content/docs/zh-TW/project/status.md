@@ -1,41 +1,41 @@
 ---
 title: 專案狀態
 h1_emoji: '📌'
-description: v0.3.0-alpha.1 預覽版支援的內容、刻意拒絕的設定、已知限制，以及升級前的準備。
+description: v0.3.0-alpha.2 預覽版支援的內容、刻意拒絕的設定、已知限制，以及升級前的準備。
 ---
 
-本頁說明 **v0.3.0-alpha.1** 的行為與已知限制。這是 0.3 系列的第一個預覽版，適用於
+本頁說明 **v0.3.0-alpha.2** 的行為與已知限制。這是 0.3 系列的第二個預覽版，適用於
 開發或預備環境；正式環境請先使用最新穩定版。
 
-## 📌 0.3.0-alpha.1 預覽版
+## 📌 0.3.0-alpha.2 預覽版
 
-`v0.3.0-alpha.1` 是預覽版。最新穩定版仍是 **v0.2.3**；`latest` 安裝與容器標籤
+`v0.3.0-alpha.2` 是預覽版。最新穩定版仍是 **v0.2.3**；`latest` 安裝與容器標籤
 繼續跟隨穩定版。[CHANGELOG](https://github.com/dorianverlaine/pingclair/blob/main/CHANGELOG.md)
 記錄完整變更與升級說明。
 
-此預覽版新增：
+0.3 預覽版系列新增：
 
 - 全域 `layer4` 區塊下的原始 TCP 路由，支援 TLS ClientHello 的 SNI 與 ALPN
-  比對、來源 IP 比對、靜態與動態 A/AAAA 上游，以及有界轉送；
-- Layer 4 連線准入、工作階段記錄與 `l4_*` 指標；
-- 網站位址與 HTTPS 連接埠驗證更貼近 Caddyfile；
-- `map`、`invoke`、請求範圍存取記錄欄位，以及 `handle_errors` 內的
-  `reverse_proxy`；以及
-- 停滯的請求本文寫入、升級連線半關閉與 HTTP/3 協定錯誤回報的傳輸層修正。
+  比對、來源 IP 比對、靜態與動態 A/AAAA 上游，以及有界轉送（`alpha.1`）；
+- Layer 4 連線准入、工作階段記錄與 `l4_*` 指標（`alpha.1`）；
+- 更貼近 Caddyfile 的網站位址與 HTTPS 連接埠驗證、`map`、`invoke`、請求範圍存取記錄欄位，以及 `handle_errors` 內的 `reverse_proxy`（`alpha.1`）；
+- `trusted_proxies cloudflare` 動態抓取 Cloudflare CIDR、`maxmind_geolocation` 地理比對，以及 `geoip2` 與 `geoip2_vars` 查詢變數（`alpha.2`）；
+- Unicode IDN 正規化為小寫 ASCII A-label、經由 `/run/pingclair/control.sock` 同步執行的 `pc service reload`，以及包含 `pingclair adapt --report` 在內的第三方 Caddy 模組診斷（`alpha.2`）；以及
+- 空設定檔預設拒絕與 `{ allow_empty }` 選項、無監聽器終止 TLS 時延後初始化憑證儲存區，以及 HTTP/1.1、HTTP/2 與 HTTP/3 的傳輸層修正。
 
 ## ✅ 預覽版支援範圍
 
 | 領域 | 支援 |
 | --- | --- |
 | HTTP | 以同一份設定提供 HTTP/1.1、HTTP/2 與 HTTP/3。 |
-| TLS | 公開 ACME 憑證、持續保存的內部憑證授權單位、手動憑證檔案，以及 Layer 4 監聽器的 TLS 直通。 |
+| TLS | 公開 ACME 憑證、持續保存的內部憑證授權單位、手動憑證檔案，以及 Layer 4 監聽器的 TLS 直通；僅在有監聽器終止 TLS 時才初始化憑證儲存區。 |
 | 靜態檔案 | 壓縮、range、條件式請求、預先壓縮檔案與 Markdown 協商。 |
-| 反向代理 | 多個上游、負載平衡政策、健康檢查、重試、斷路器與有界過載佇列。 |
+| 反向代理 | 多個上游、負載平衡政策、健康檢查、重試、斷路器、有界過載佇列，以及 `trusted_proxies cloudflare`。 |
 | FastCGI | HTTP/1.1、HTTP/2 與 HTTP/3 上的 `php_fastcgi`。 |
 | Layer 4 | 依 TLS SNI、ALPN 或來源位址路由 TCP；靜態與動態 DNS 上游；有界准入與轉送；記錄與指標。 |
 | 可觀測性 | HTTP 與 Layer 4 的結構化存取記錄、程序記錄與 Prometheus 指標。 |
-| 管理 | Admin API 讀取、設定載入與重新載入。 |
-| 設定 | Caddyfile 結構；Caddy 未定義的能力使用 nginx 名稱。 |
+| 管理 | Admin API 讀取、設定載入、重新載入與同步 `pc service reload`。 |
+| 設定 | Caddyfile 結構，涵蓋 `maxmind_geolocation`、`geoip2`/`geoip2_vars`、IDN 正規化、`{ allow_empty }` 選項，以及 Caddy 未定義能力所採用的 nginx 名稱。 |
 
 ## 🛡️ 伺服器刻意拒絕的名稱
 
@@ -87,7 +87,7 @@ HTTP PROXY protocol 與其餘 caddy-l4 proxy 語法分別記錄於
 
 ## 🔁 升級至此預覽版
 
-預設安裝器仍會選取最新穩定版。安裝精確的 `v0.3.0-alpha.1` 二進位檔或容器標籤、
+預設安裝器仍會選取最新穩定版。安裝精確的 `v0.3.0-alpha.2` 二進位檔或容器標籤、
 驗證預備設定及保留回退路徑，見[升級與移除](/zh-TW/start/upgrade/)。
 
 ## 🐛 回報問題

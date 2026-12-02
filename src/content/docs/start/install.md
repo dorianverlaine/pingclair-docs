@@ -8,11 +8,16 @@ description: Install Pingclair on Linux from a release binary, with Docker, or f
 
 Pingclair is distributed as a single Linux binary. This page describes
 installation, installed files, and service verification for the
-**v0.2.3** stable release and the v0.3.0-alpha.1 preview.
+**v0.2.3** stable release and the v0.3.0-alpha.2 preview.
 
 ## 🧾 What you need
 
 - A Linux host on `x86_64` or `aarch64`; release binaries exist for both.
+- `glibc` 2.39 or newer and the GNU C++ runtime (`libstdc++.so.6`,
+  `libgcc_s.so.1`, `libm.so.6`, and `libc.so.6`) for the dynamically linked
+  Linux release tarballs. Older distributions and minimal containers
+  (`FROM scratch` or distroless) cannot run the release tarball binary directly
+  and should use the published container image or build from source.
 - `sudo` or root: the installer writes to `/usr/local/bin`, `/etc/Pingclair`,
   `/var/lib/pingclair`, and `/etc/systemd/system`.
 - `systemd` for the service path. On a host without it, use Docker or run the
@@ -49,7 +54,7 @@ curl -fsSL https://releases.pingclair.com/pingclair/install.sh | sudo bash -s --
 
 The command reads `channels/prerelease` from `releases.pingclair.com` and
 verifies the selected archive against the SHA-256 in that channel. The current
-preview is `v0.3.0-alpha.1`. It works on a new host and upgrades an existing
+preview is `v0.3.0-alpha.2`. It works on a new host and upgrades an existing
 installation while preserving the configuration and TLS store. The preview is
 not a production support channel. If the R2 host cannot be reached, the
 installer selects the newest GitHub release marked as a prerelease and verifies
@@ -110,7 +115,7 @@ pingclair version
 ```
 
 A stable installation reports `v0.2.3`; `--prerelease` currently reports
-`v0.3.0-alpha.1`. `pc version` reports the same version. Check the service
+`v0.3.0-alpha.2`. `pc version` reports the same version. Check the service
 status next:
 
 ```bash
@@ -180,7 +185,7 @@ Three points require attention:
   The store keeps state beside the certificates, and a container recreated
   with only part of it mounted loses that state.
 - **Pin a released tag.** `latest` follows the newest stable release; production
-  should name the version, as the example does. Use `v0.3.0-alpha.1` to test the
+  should name the version, as the example does. Use `v0.3.0-alpha.2` to test the
   current preview. Published tags are listed on the
   [package page](https://github.com/dorianverlaine/pingclair/pkgs/container/pingclair).
 

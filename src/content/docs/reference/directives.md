@@ -10,7 +10,7 @@ Each entry opens with a fixed header: the syntax, the default when the
 directive is absent, and where the directive may appear. It then describes what the
 directive does, what it refuses, and where it differs from Caddy.
 
-📌 This page describes **v0.3.0-alpha.1**. Behavior that changed from the 0.1.x line
+📌 This page describes **v0.3.0-alpha.2**. Behavior that changed from the 0.1.x line
 and the 0.2.0 release candidates is marked **Changed in 0.2.0**;
 [Upgrading](/start/upgrade/#️-what-changes-in-020) collects those changes in one
 place.
@@ -19,14 +19,15 @@ place.
 is still checked by `pingclair validate`, and a directive the server does not
 implement is refused by name rather than accepted and ignored.
 
-Six of Caddy's standard directives are refused by name today, with `map` the
-one most configurations actually miss: it derives a value once and reuses it,
-and there is no mechanical rewrite into what this server accepts. Also refused
-are `tracing` (OpenTelemetry spans), `push` (HTTP/2 server push), `invoke`
-(calling a named route), and the two access-log directives `log_append` (adding
-a field to a record) and `log_name` (choosing the logger per request). Each
-refusal names the directive, so a migration meets a sentence rather than a
-silent no-op.
+Six recognized Caddy standard directive tokens remain refused at site scope:
+`tracing` (OpenTelemetry spans), `push` (HTTP/2 server push, which major
+browsers removed), `fs` (named virtual filesystems; `file_server` serves local
+filesystems only), the deprecated `skip_log` token (replaced by `log_skip`), and
+top-level `copy_response` and `copy_response_headers` (accepted inside
+`reverse_proxy`'s `handle_response` block). `map`, `invoke`, `log_append`, and
+`log_name` have been supported since `v0.3.0-alpha.1`. Each refusal names the
+directive, so a migration receives a concrete explanation rather than a silent
+no-op.
 
 Third-party Caddy module directives follow a separate diagnostic path rather
 than failing as spelling mistakes (`Unknown directive`) or generic unimplemented
@@ -362,6 +363,76 @@ http://:8080 {
         }
     }
     reverse_proxy 127.0.0.1:3000
+}
+```
+
+## geoip2
+
+```text
+Syntax:   geoip2 {
+              databaseDirectory <dir>
+              editionID         <id[,id...]>
+              db_path           <path...>
+          }
+Default:  not configured (editionID defaults to GeoLite2-City when databaseDirectory is set alone)
+Context:  global options
+```
+
+Configures the MaxMind DB (`.mmdb`) files used by site-level [`geoip2_vars`](#geoip2_vars) lookups, using the `zhangjiayin/caddy-geoip2` global option spelling.
+
+- `databaseDirectory` (also accepted as `database_directory`) sets the base directory searched for `<edition>.mmdb` files.
+- `editionID` (also accepted as `edition_id`) lists one or more editions in lookup priority order, space-separated or comma-separated (for example, `editionID GeoLite2-City,GeoLite2-ASN`). When `databaseDirectory` is set without `editionID` or `db_path`, Pingclair defaults to `GeoLite2-City`.
+- `db_path` adds explicit `.mmdb` file paths for non-standard filenames such as `IP2LOCATION-LITE-DB1.MMDB` or `ipinfo_plus.mmdb`, and may appear multiple times.
+
+When multiple files are configured, lookups merge fields in declaration order so earlier databases take precedence and later databases fill missing attributes (for example, `GeoLite2-City.mmdb` followed by `GeoLite2-ASN.mmdb`). Opened files are validated at load, startup, `validate`, and Admin `/load`, and share the process-wide in-memory `.mmdb` cache with [`maxmind_geolocation`](#maxmind_geolocation).
+
+Automatic download and update-lock options (`accountId`, `licenseKey`, `updateUrl`, `updateFrequency`, and `lockFile`), path-traversal `editionID` values, `editionID` without `databaseDirectory`, missing files, empty files, files larger than 512 MiB, and invalid `.mmdb` headers are refused at compile or validation time.
+
+## geoip2_vars
+
+```text
+Syntax:   geoip2_vars [trusted_proxies|strict]
+Default:  disabled (trusted_proxies when omitted as an argument)
+Context:  site
+```
+
+Exposes `{geoip2.*}` request placeholders and `vars {geoip2.*}` matchers on a site from the databases configured in the global [`geoip2`](#geoip2) block across HTTP/1.1, HTTP/2, and HTTP/3. Global [`order`](#global-options) accepts `{ order geoip2_vars first }`.
+
+- `trusted_proxies` (or bare `geoip2_vars`): resolves the geolocation lookup against `{client_ip}` after `trusted_proxies` processing.
+- `strict`: always looks up the direct socket peer address (`remote_ip`), ignoring forwarded headers even when `trusted_proxies` is configured.
+- `wild`: refused explicitly, because reading unverified forwarding headers lets any client spoof its geolocation identity.
+
+Lookups execute lazily once per request on the first `{geoip2.*}` placeholder or `vars {geoip2.*}` matcher evaluation; requests on routes that never reference `{geoip2.*}` perform no database lookups or allocations. Missing or unmapped records resolve to `""`. The lookup decodes standard MaxMind GeoLite2/GeoIP2, DB-IP, IP2Location LITE, and IPinfo (Lite, Core, Plus, `country_asn`) `.mmdb` schemas:
+
+- Country and continent: `{geoip2.country_code}`, `{geoip2.country_name}`, `{geoip2.country_geoname_id}`, `{geoip2.country_is_eu}` (and `{geoip2.is_in_european_union}`), `{geoip2.continent_code}`, `{geoip2.continent_name}`, `{geoip2.continent_geoname_id}`.
+- Subdivision, city, and postal: `{geoip2.subdivisions_1_iso_code}`, `{geoip2.subdivisions_1_name}`, `{geoip2.subdivisions_1_geoname_id}`, `{geoip2.city_name}`, `{geoip2.city_geoname_id}`, `{geoip2.postal_code}`.
+- Location and ASN: `{geoip2.location_latitude}`, `{geoip2.location_longitude}`, `{geoip2.location_time_zone}`, `{geoip2.location_accuracy_radius}`, `{geoip2.location_metro_code}`, `{geoip2.autonomous_system_number}`, `{geoip2.autonomous_system_organization}`, `{geoip2.as_domain}`.
+
+```caddyfile
+{
+    order geoip2_vars first
+    servers {
+        trusted_proxies static 10.0.0.0/8
+    }
+    geoip2 {
+        databaseDirectory "/var/lib/GeoIP"
+        editionID GeoLite2-City,GeoLite2-ASN
+    }
+}
+
+example.com {
+    geoip2_vars
+    header X-Geo-Country {geoip2.country_code}
+    header X-Geo-City {geoip2.city_name}
+
+    @us_west {
+        vars {geoip2.country_code} US
+        vars {geoip2.subdivisions_1_iso_code} CA
+    }
+    reverse_proxy @us_west 127.0.0.1:8080 {
+        header_up X-Client-ASN {geoip2.autonomous_system_number}
+    }
+    respond "country={geoip2.country_code}" 200
 }
 ```
 
@@ -790,6 +861,87 @@ example.com {
     }
 }
 ```
+
+## maxmind_geolocation
+
+```text
+Syntax:   maxmind_geolocation {
+              db_path         <path>
+              allow_countries <code...>
+              deny_countries  <code...>
+              allow_asn       <asn...>
+              deny_asn        <asn...>
+          }
+Default:  disabled
+Context:  named matcher block (@name)
+```
+
+Matches requests by country code or numeric Autonomous System Number (ASN)
+against an operator-supplied MaxMind DB (`.mmdb`) file, following
+`porech/caddy-maxmind-geolocation` syntax and polarity. Lookups query
+`client_ip` after `trusted_proxies` is applied and canonicalize IPv4-mapped
+IPv6 addresses for both IPv4 and IPv6 traffic.
+
+Boolean polarity matches upstream permit-list semantics: `allow_*` and `deny_*`
+return `true` when the client is permitted by the rule, `deny_*` takes
+precedence over `allow_*`, missing or empty country records map to `UNK`, and
+missing ASN records map to `0`. Wrap the matcher in
+`not { maxmind_geolocation … }` when guarding a blocking handler such as
+`respond 403`. ASN rules accept bare integers (`64496`) and case-insensitive
+`AS` prefixes (`AS64496`).
+
+Pingclair decodes records by standard MMDB field paths rather than filenames or
+vendor metadata, reading `country.iso_code`, `country_code`, or flat two-letter
+`country` for countries and `autonomous_system_number` or `asn` (`AS...`) for
+ASNs. MaxMind GeoLite2, IP2Location LITE, IPinfo (Lite, Core, Plus, and
+`country_asn`), DB-IP, and custom `.mmdb` databases load with the same
+configuration. Pingclair does not bundle or download geolocation databases; when
+using IP2Location LITE files under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), include the
+required attribution (*"Pingclair uses the IP2Location LITE database for IP
+geolocation. https://www.ip2location.com"* and *"Pingclair uses the IP2Location
+ASN LITE database for autonomous system lookup. https://www.ip2location.com"*).
+
+`db_path` is inspected and buffered in memory (regular files up to 512 MiB,
+without `mmap`) during `validate`, startup, reload, and Admin `/load`, and shared
+across listeners and unchanged reloads so request evaluation performs no disk
+I/O. There is no live file watcher: replacing an `.mmdb` file on disk requires a
+configuration reload or process restart.
+
+Refusals: missing `db_path`, an empty rule set, invalid country codes (outside
+two ASCII letters or `UNK`), non-numeric ASN tokens (such as `AS-EXAMPLE`),
+missing/empty/corrupt `.mmdb` files (naming `db_path`), schema mismatches such
+as pairing ASN rules with a country-only database, and unsupported subdirectives
+(`allow_subdivisions`, `deny_subdivisions`, `allow_metro_codes`,
+`deny_metro_codes`, `allow_cities`, `deny_cities`). For city, subdivision, location, and `{geoip2.*}` placeholders, use global [`geoip2`](#geoip2) with site-level [`geoip2_vars`](#geoip2_vars).
+
+```caddyfile
+example.com {
+    @country_denied {
+        not {
+            maxmind_geolocation {
+                db_path "/var/lib/GeoIP/GeoLite2-Country.mmdb"
+                deny_countries KP RU
+            }
+        }
+    }
+
+    @allowed_asn {
+        maxmind_geolocation {
+            db_path "/var/lib/GeoIP/GeoLite2-ASN.mmdb"
+            allow_asn 64496 AS64512
+        }
+    }
+
+    respond @country_denied 403
+    reverse_proxy @allowed_asn 127.0.0.1:8080
+    respond 403
+}
+```
+
+Combined `.mmdb` files that carry both country and ASN fields (such as
+`ipinfo_lite.mmdb`) accept country and ASN rules together in a single
+`maxmind_geolocation` block.
 
 ## metrics
 
@@ -1220,10 +1372,12 @@ Caddy nests under `servers { … }` are accepted there.
 | `ocsp_stapling` | `ocsp_stapling off` | Accepted because this build does not staple OCSP. Bare and `on` forms are refused. |
 | `renewal_window_ratio` | `renewal_window_ratio <ratio>` | Renewal window as a fraction of certificate lifetime; a site may override it in `tls`. |
 | `admin` | `admin [<address> [<token>]] [{ origins …; enforce_origin }] \| off` | Enables the Admin API; the default address is `127.0.0.1:2019`. With a token, requests must send `Authorization: Bearer <token>`; without one, only loopback clients are admitted. Without this option, there is no Admin API ([Admin API](/reference/admin-api/)). |
+| `allow_empty` | `allow_empty` | Permits an idle configuration with no HTTP site, `layer4` listener, or Admin API; without it, validation and startup refuse empty files. |
 | `auto_https` | `auto_https on \| off \| disable_redirects \| ignore_loaded_certs` | Controls automatic HTTPS and the port 80 redirect. `disable_redirects` leaves the automatic HTTP port unbound. `disable_certs` is refused by name. |
 | `default_bind` | `default_bind <host>` | The `bind` host for every site that names none and whose `listen` entries name no address. One address only. |
 | `dns_refresh` | `dns_refresh <duration> \| off` | Interval for resolving hostname upstreams again. The default is `30s`. `off` keeps the addresses resolved at startup. A bare number is refused. |
 | `email` | `email <address>` | ACME account email. |
+| `geoip2` | `geoip2 { databaseDirectory <dir>; editionID <ids>; db_path <paths...> }` | Configures `.mmdb` databases for site-level [`geoip2_vars`](#geoip2_vars) `{geoip2.*}` lookups. Auto-download and lock options are refused. See [`geoip2`](#geoip2). |
 | `grace_period` | `grace_period <duration>` | How long a graceful stop lets running requests finish. The default is `30s`. The process exits as soon as the last request ends. |
 | `http_port`, `https_port` | `http_port <port>` | The ports that scheme-only addresses (`http://example.com`, `https://example.com`) and automatic HTTPS use. The defaults are 80 and 443. |
 | `layer4` | `layer4 { <address> { … } }` | Raw TCP listeners with TLS SNI or ALPN and source-IP matchers. See [`layer4`](#layer4). |

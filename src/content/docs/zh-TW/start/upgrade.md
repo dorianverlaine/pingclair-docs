@@ -6,7 +6,7 @@ sidebar:
 description: 安裝 v0.3 alpha 預覽版、保留穩定通道、驗證既有設定、保存憑證儲存區，並規劃回退。
 ---
 
-**v0.3.0-alpha.1** 是 0.3 系列的預覽版。最新穩定版仍是 **v0.2.3**；預設安裝器
+**v0.3.0-alpha.2** 是 0.3 系列的預覽版。最新穩定版仍是 **v0.2.3**；預設安裝器
 與 `latest` 容器標籤繼續跟隨穩定版。
 
 替換二進位檔之前，請閱讀完整的
@@ -17,6 +17,12 @@ description: 安裝 v0.3 alpha 預覽版、保留穩定通道、驗證既有設�
 
 | 領域 | 需要檢查的內容 |
 | --- | --- |
+| 空設定檔 | 沒有 HTTP 網站、`layer4` 監聽器或啟用中的 Admin API 之設定會在驗證時被拒絕，除非明確寫入 `{ allow_empty }`。 |
+| 受信任代理與 GeoIP | `trusted_proxies cloudflare` 會動態抓取 Cloudflare IP 清單；`maxmind_geolocation`、`geoip2` 與 `geoip2_vars` 內建離線 `.mmdb` 比對與查詢變數，不需要第三方 Go 外掛。 |
+| IDN 與外掛診斷 | 有效的國際化網域名稱會正規化為小寫 ASCII A-label；`adapt --report` 可盤點尚未實作的第三方 Caddy 模組，`list-modules` 也會附上 `caddy_module` 對照名稱。 |
+| 延後初始化憑證儲存區 | 沒有任何監聽器終止 TLS 的部署，啟動時不會開啟 `PINGCLAIR_TLS_STORE`、建立 ACME 管理員或啟動背景續期。 |
+| 服務重載與 DNS-01 | `pc service reload` 改由 `/run/pingclair/control.sock` 同步執行 `pingclair service apply-reload`；`tls { dns cloudflare … }` 不再需要額外寫 `auto`。 |
+| Linux 發行版執行環境 | 預先建置的 Linux 壓縮檔在 Ubuntu 24.04 上動態連結（需 `glibc` 2.39+ 與 GNU C++ 執行期函式庫）。較舊主機與極簡容器請改用容器映像檔或從原始碼編譯。 |
 | Layer 4 | 全域 `layer4` 區塊新增依 TLS SNI、ALPN 與來源位址路由原始 TCP，並支援靜態或動態 DNS 上游。既有 HTTP 設定不需要加入 Layer 4。 |
 | Caddyfile 驗證 | 網站位址與 TLS 位置更貼近目前的 Caddyfile 規則。把明文放在 HTTPS 連接埠，或 scheme 與連接埠組合不一致的設定，會在載入時被拒絕。 |
 | 錯誤路由 | `handle_errors` 現在可使用 `reverse_proxy`。請檢查原先依賴靜態 `respond` 的錯誤路由。 |
@@ -37,7 +43,7 @@ SHA-256 驗證選取的封存檔：
 curl -fsSL https://releases.pingclair.com/pingclair/install.sh | sudo bash -s -- --prerelease
 ```
 
-目前頻道指定 `v0.3.0-alpha.1`。安裝器會保留既有設定與 TLS store。
+目前頻道指定 `v0.3.0-alpha.2`。安裝器會保留既有設定與 TLS store。
 [安裝](/zh-TW/start/install/#-install-the-preview)說明共用的安裝器行為。無法連到
 R2 時，安裝器會改用 GitHub 上最新的預先發行版，並驗證其校驗和檔案。
 
@@ -46,7 +52,7 @@ R2 時，安裝器會改用 GitHub 上最新的預先發行版，並驗證其校
 ```yaml
 services:
   pingclair:
-    image: ghcr.io/dorianverlaine/pingclair:v0.3.0-alpha.1
+    image: ghcr.io/dorianverlaine/pingclair:v0.3.0-alpha.2
 ```
 
 ```bash

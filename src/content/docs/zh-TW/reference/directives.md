@@ -8,11 +8,11 @@ description: 本參考涵蓋的 Pingclairfile 指令與全域選項：語法、�
 
 每個條目都以固定的表頭開始：語法、沒寫這個指令時的預設值，以及它可以出現的位置。接著說明指令做什麼、拒絕什麼，以及與 Caddy 的不同之處。
 
-📌 本頁描述的是 **v0.3.0-alpha.1**。與 0.1.x 系列及 0.2.0 候選版不同的行為，會以 **0.2.0 變更** 標示；[升級](/zh-TW/start/upgrade/#️-020-的變更) 把這些變更集中在同一處。
+📌 本頁描述的是 **v0.3.0-alpha.2**。與 0.1.x 系列及 0.2.0 候選版不同的行為，會以 **0.2.0 變更** 標示；[升級](/zh-TW/start/upgrade/#️-020-的變更) 把這些變更集中在同一處。
 
 📖 本頁只涵蓋語言的一部分。沒有列在這裡的指令仍會由 `pingclair validate` 檢查，而伺服器沒有實作的指令會被指名拒絕，而不是接受後忽略。
 
-目前有六個 Caddy 標準指令會被指名拒絕，其中 `map` 是實際設定最常缺的一個：它把值算一次然後重複使用，而這裡沒有機械式的改寫方式。同樣被拒絕的還有 `tracing`（OpenTelemetry span）、`push`（HTTP/2 伺服器推送）、`invoke`（呼叫具名路由），以及兩個存取日誌指令 `log_append`（在紀錄中加一個欄位）與 `log_name`（逐請求選擇日誌記錄器）。每個拒絕都會指名該指令，因此搬遷時遇到的是清楚的句子，而不是靜默失效。
+目前仍有六個已辨識的 Caddy 標準指令名稱會在網站層級被指名拒絕：`tracing`（OpenTelemetry span）、`push`（主要瀏覽器已移除的 HTTP/2 伺服器推送）、`fs`（具名虛擬檔案系統；`file_server` 僅從本機檔案系統提供檔案）、已棄用的 `skip_log`（已由支援的 `log_skip` 取代），以及寫在網站頂層的 `copy_response` 與 `copy_response_headers`（這兩個指令僅在 `reverse_proxy` 的 `handle_response` 區塊內接受）。先前標為未實作的 `map`、`invoke`、`log_append` 與 `log_name` 則自 `v0.3.0-alpha.1` 起已支援。每個拒絕都會指名該指令，因此搬遷時遇到的是具體說明，而不是靜默失效。
 
 第三方 Caddy 模組的指令不會被視為拼寫錯誤（`Unknown directive`）或籠統的未實作錯誤。約 40 個常見外掛指令、全域選項與匹配器會點出所屬 Go 套件並給出明確回答：內建替代寫法（`Native`）、追蹤中的 issue（`Tracked`）、程序外架構建議（`OutOfProcess`）或附帶理由的明確拒絕（`Refused`）。執行 `pingclair adapt --report` 可以在不在第一個錯誤停下的情況下，一次列出整份設定檔案、目錄或標準輸入中的所有模組項目。
 
@@ -237,6 +237,76 @@ http://:8080 {
         }
     }
     reverse_proxy 127.0.0.1:3000
+}
+```
+
+## geoip2
+
+```text
+Syntax:   geoip2 {
+              databaseDirectory <dir>
+              editionID         <id[,id...]>
+              db_path           <path...>
+          }
+Default:  未設定（僅指定 databaseDirectory 時，editionID 預設為 GeoLite2-City）
+Context:  global options
+```
+
+設定供網站層級 [`geoip2_vars`](#geoip2_vars) 查詢使用的 MaxMind DB（`.mmdb`）資料庫檔案，語法對齊 `zhangjiayin/caddy-geoip2` 全域選項。
+
+- `databaseDirectory`（亦可寫作 `database_directory`）指定搜尋 `<edition>.mmdb` 檔案的基礎目錄。
+- `editionID`（亦可寫作 `edition_id`）依查詢優先順序指定一個或多個版本名稱，支援空白或逗號分隔（例如 `editionID GeoLite2-City,GeoLite2-ASN`）。設定了 `databaseDirectory` 但省略 `editionID` 與 `db_path` 時，預設載入 `GeoLite2-City`。
+- `db_path` 指定非標準檔名的 `.mmdb` 路徑（例如 `IP2LOCATION-LITE-DB1.MMDB` 或 `ipinfo_plus.mmdb`），可重複出現或傳入多個路徑。
+
+當設定多個資料庫時，查詢會依宣告順序合併欄位：較早出現的資料庫優先採用，後續資料庫補齊缺失欄位（例如先 `GeoLite2-City.mmdb` 再 `GeoLite2-ASN.mmdb`）。所有檔案會在載入、啟動、`validate` 與 Admin `/load` 時驗證，並與 [`maxmind_geolocation`](#maxmind_geolocation) 共用處理程序內的 `.mmdb` 記憶體快取。
+
+系統會在編譯與驗證階段拒絕自動下載與更新鎖定選項（`accountId`、`licenseKey`、`updateUrl`、`updateFrequency`、`lockFile`）、含路徑穿越的 `editionID`、未搭配 `databaseDirectory` 的 `editionID`、遺失或空白檔案、超過 512 MiB 的檔案，以及無效的 `.mmdb` 標頭。
+
+## geoip2_vars
+
+```text
+Syntax:   geoip2_vars [trusted_proxies|strict]
+Default:  未啟用（省略參數時預設為 trusted_proxies）
+Context:  site
+```
+
+為網站啟用 `{geoip2.*}` 請求佔位符與 `vars {geoip2.*}` 匹配器，資料來自全域 [`geoip2`](#geoip2) 所設定的 `.mmdb` 資料庫，於 HTTP/1.1、HTTP/2 與 HTTP/3 路徑一致生效，並接受全域 `{ order geoip2_vars first }`。
+
+- `trusted_proxies`（或單寫 `geoip2_vars`）：以套用 `trusted_proxies` 後解析出的 `{client_ip}` 進行查詢。
+- `strict`：固定以直接連線的對端位址（`remote_ip`）查詢，即使設定了 `trusted_proxies` 也不采信轉送標頭。
+- `wild`：明確拒絕，因未驗證轉送標頭會讓任何用戶端偽造地理資訊身分。
+
+查詢採惰性計算，僅在請求第一次評估 `{geoip2.*}` 佔位符或 `vars {geoip2.*}` 匹配器時執行一次；未引用 `{geoip2.*}` 的路由不會執行資料庫查詢或配置記憶體。找不到的位址或欄位展開為 `""`。同時支援 MaxMind GeoLite2/GeoIP2、DB-IP、IP2Location LITE 與 IPinfo（Lite、Core、Plus、`country_asn`）結構：
+
+- 國家與洲別：`{geoip2.country_code}`、`{geoip2.country_name}`、`{geoip2.country_geoname_id}`、`{geoip2.country_is_eu}`（與 `{geoip2.is_in_european_union}`）、`{geoip2.continent_code}`、`{geoip2.continent_name}`、`{geoip2.continent_geoname_id}`。
+- 一級行政區、城市與郵遞區號：`{geoip2.subdivisions_1_iso_code}`、`{geoip2.subdivisions_1_name}`、`{geoip2.subdivisions_1_geoname_id}`、`{geoip2.city_name}`、`{geoip2.city_geoname_id}`、`{geoip2.postal_code}`。
+- 座標與 ASN：`{geoip2.location_latitude}`、`{geoip2.location_longitude}`、`{geoip2.location_time_zone}`、`{geoip2.location_accuracy_radius}`、`{geoip2.location_metro_code}`、`{geoip2.autonomous_system_number}`、`{geoip2.autonomous_system_organization}`、`{geoip2.as_domain}`。
+
+```caddyfile
+{
+    order geoip2_vars first
+    servers {
+        trusted_proxies static 10.0.0.0/8
+    }
+    geoip2 {
+        databaseDirectory "/var/lib/GeoIP"
+        editionID GeoLite2-City,GeoLite2-ASN
+    }
+}
+
+example.com {
+    geoip2_vars
+    header X-Geo-Country {geoip2.country_code}
+    header X-Geo-City {geoip2.city_name}
+
+    @us_west {
+        vars {geoip2.country_code} US
+        vars {geoip2.subdivisions_1_iso_code} CA
+    }
+    reverse_proxy @us_west 127.0.0.1:8080 {
+        header_up X-Client-ASN {geoip2.autonomous_system_number}
+    }
+    respond "country={geoip2.country_code}" 200
 }
 ```
 
@@ -563,6 +633,56 @@ example.com {
 }
 ```
 
+## maxmind_geolocation
+
+```text
+Syntax:   maxmind_geolocation {
+              db_path         <path>
+              allow_countries <code...>
+              deny_countries  <code...>
+              allow_asn       <asn...>
+              deny_asn        <asn...>
+          }
+Default:  disabled
+Context:  named matcher block (@name)
+```
+
+依照管理者提供的 MaxMind DB（`.mmdb`）檔案，依國家代碼或數字型自治系統編號（ASN）比對請求，語法與布林極性對齊 `porech/caddy-maxmind-geolocation`。查詢使用套用 `trusted_proxies` 後解析出的 `client_ip`，並會將 IPv4-mapped IPv6 位址正規化後同時涵蓋 IPv4 與 IPv6 流量。
+
+極性採上游允許清單語意：規則允許該用戶端時 `allow_*` 與 `deny_*` 回傳 `true`，`deny_*` 優先於 `allow_*`，缺失或空白的國家紀錄對映為 `UNK`，缺失的 ASN 紀錄對映為 `0`。若要搭配 `respond 403` 等阻擋動作，請外包 `not { maxmind_geolocation … }`。ASN 清單同時接受純數字（`64496`）與不分大小寫的 `AS` 前綴（`AS64496`）。
+
+Pingclair 依標準 MMDB 欄位路徑解碼，不檢查檔名或廠商中繼資料：國家讀取 `country.iso_code`、`country_code` 或兩字母純文字 `country`，ASN 讀取 `autonomous_system_number` 或 `asn`（`AS...`）。MaxMind GeoLite2、IP2Location LITE、IPinfo（Lite、Core、Plus 與 `country_asn`）、DB-IP 及自訂 `.mmdb` 檔案皆可使用相同設定載入。Pingclair 本身不隨附也不會自動下載任何資料庫；若採用 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 授權的 IP2Location LITE 檔案，請依授權要求保留署名（*"Pingclair uses the IP2Location LITE database for IP geolocation. https://www.ip2location.com"* 與 *"Pingclair uses the IP2Location ASN LITE database for autonomous system lookup. https://www.ip2location.com"*）。
+
+設定檔載入、`validate`、重載與 Admin `/load` 期間會檢查並將 `db_path` 緩衝至記憶體（一般檔案上限 512 MiB，不使用 `mmap`），並在多監聽器與資料庫未變動的重載之間共用，使請求路徑不進行磁碟 I/O。此版本不監看磁碟檔案異動，替換 `.mmdb` 後需重新載入或重啟程序才會切換。
+
+拒絕條件：缺少 `db_path`、規則清單全空、無效國家代碼（非兩位 ASCII 字母或 `UNK`）、非數字 ASN（例如 `AS-EXAMPLE`）、遺失／空白／損毀的 `.mmdb`（錯誤會標出 `db_path`）、結構不相容（例如以僅含國家資料的檔案搭配 ASN 規則），以及不支援的子指令（`allow_subdivisions`、`deny_subdivisions`、`allow_metro_codes`、`deny_metro_codes`、`allow_cities`、`deny_cities`）。若要使用城市、行政區、座標或 `{geoip2.*}` 佔位符，請改用全域 [`geoip2`](#geoip2) 搭配網站層級 [`geoip2_vars`](#geoip2_vars)。
+
+```caddyfile
+example.com {
+    @country_denied {
+        not {
+            maxmind_geolocation {
+                db_path "/var/lib/GeoIP/GeoLite2-Country.mmdb"
+                deny_countries KP RU
+            }
+        }
+    }
+
+    @allowed_asn {
+        maxmind_geolocation {
+            db_path "/var/lib/GeoIP/GeoLite2-ASN.mmdb"
+            allow_asn 64496 AS64512
+        }
+    }
+
+    respond @country_denied 403
+    reverse_proxy @allowed_asn 127.0.0.1:8080
+    respond 403
+}
+```
+
+同時包含國家與 ASN 欄位的合併 `.mmdb` 檔案（例如 `ipinfo_lite.mmdb`）可在同一個 `maxmind_geolocation` 區塊內混用國家與 ASN 規則。
+
 ## metrics
 
 ```text
@@ -864,10 +984,12 @@ http://:8080 {
 | `ocsp_stapling` | `ocsp_stapling off` | 本建置不附 OCSP 回應，因此接受 off；裸指令與 on 被拒絕。 |
 | `renewal_window_ratio` | `renewal_window_ratio <ratio>` | 憑證生命週期中的續期比例，可由網站的 `tls` 覆寫。 |
 | `admin` | `admin [<address> [<token>]] [{ origins …; enforce_origin }] \| off` | 啟用 Admin API；預設位址為 `127.0.0.1:2019`。有權杖時，請求必須送出 `Authorization: Bearer <token>`；沒有權杖時，只接受迴路用戶端。沒有這個選項就沒有 Admin API（[Admin API](/zh-TW/reference/admin-api/)）。 |
+| `allow_empty` | `allow_empty` | 允許沒有 HTTP 網站、`layer4` 監聽器與 Admin API 的空設定；未設定時，驗證與啟動會拒絕空設定檔。 |
 | `auto_https` | `auto_https on \| off \| disable_redirects \| ignore_loaded_certs` | 控制自動 HTTPS 與 80 連接埠的重新導向。`disable_redirects` 不會綁定自動的 HTTP 連接埠。`disable_certs` 會被指名拒絕。 |
 | `default_bind` | `default_bind <host>` | 為沒有寫 `bind`、且 `listen` 沒有指定位址的每個網站提供 `bind` 主機。只能寫一個位址。 |
 | `dns_refresh` | `dns_refresh <duration> \| off` | 重新解析主機名稱上游的間隔。預設為 `30s`。`off` 會保留啟動時解析到的位址。單獨的數字會被拒絕。 |
 | `email` | `email <address>` | ACME 帳號的電子郵件。 |
+| `geoip2` | `geoip2 { databaseDirectory <dir>; editionID <ids>; db_path <paths...> }` | 設定供網站層級 [`geoip2_vars`](#geoip2_vars) 查詢 `{geoip2.*}` 使用的 `.mmdb` 資料庫，並拒絕自動下載與鎖定選項。另見 [`geoip2`](#geoip2)。 |
 | `grace_period` | `grace_period <duration>` | 平順停止時讓進行中的請求完成的時間。預設為 `30s`。最後一個請求結束後，程序就會立即結束。 |
 | `http_port`、`https_port` | `http_port <port>` | 只寫配置方式的位址（`http://example.com`、`https://example.com`）與自動 HTTPS 所使用的連接埠。預設為 80 與 443。 |
 | `layer4` | `layer4 { <address> { … } }` | 依 TLS SNI 或 ALPN 與來源 IP 匹配器轉送原始 TCP。另見 [`layer4`](#layer4)。 |
