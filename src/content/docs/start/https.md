@@ -107,7 +107,6 @@ The configuration needs the provider block:
 
 *.example.com {
     tls {
-        auto
         dns cloudflare <token>
         resolvers 1.1.1.1
         propagation_delay 10s
@@ -116,11 +115,7 @@ The configuration needs the provider block:
 }
 ```
 
-Two details require attention. First, the `auto` line inside the block puts the
-name on the issuance list; without it the server logs `authorised for 0
-hostname(s)` and never requests a certificate, so every handshake fails with
-`NO_CERTIFICATE_SET`. Second, the token is a Cloudflare API token with
-`Zone:DNS:Edit` for the zone that holds the name.
+Two details require attention. First, configuring `dns` inside `tls` enables automatic certificate issuance on its own — you do not need to write `auto` alongside it (unless `auto_https off` is set globally, which disables ACME acquisition and causes `validate` to refuse the block). Second, the token is a Cloudflare API token with `Zone:DNS:Edit` for the zone that holds the name.
 
 🃏 **One wildcard certificate covers matching subdomains.** A `*.example.com` site orders `*.example.com`
 itself: one certificate, obtained at startup, served to every name beneath it.
@@ -226,8 +221,8 @@ that user. `validate` reads and parses the files and checks that the private key
   the reserved example domains as account contacts. Put a real mailbox in the
   `email` option.
 - **`NO_CERTIFICATE_SET` in the log.** The handshake presented a name the server
-  has no certificate for. Read the log above it: a `tls` block without `auto`
-  never starts issuance, and verify the DNS challenge settings.
+  has no certificate for yet. Read the log above it for ACME or DNS-01 issuance
+  errors, and verify the configured DNS challenge settings and token permissions.
 - **The challenge is never served.** Port 80 is blocked by a firewall, or
   something else holds the port. The authority has to reach
   `http://your-name/.well-known/acme-challenge/` from the internet.

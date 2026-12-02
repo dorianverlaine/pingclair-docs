@@ -1076,7 +1076,7 @@ hostname receives a certificate from Let's Encrypt automatically.
 | `tls internal` | Issues from a persistent local certificate authority: a root, and an intermediate that signs the 90-day leaves. Clients must trust its root; `pingclair trust` installs it. |
 | `tls <cert> <key>`, or `cert` and `key` in the block | Uses certificate and key files issued elsewhere. `validate` reads both files and refuses a pair that does not match. |
 | `tls <email>` | Sets the ACME account email and keeps automatic issuance. |
-| `tls { auto }` | Obtains a public certificate over ACME and renews it, which is also the default for a public name. |
+| `tls { auto }` | Obtains a public certificate over ACME and renews it, which is also the default for a public name (including `tls { dns … }` and blocks that only tune options like `http3 off`). |
 
 The block also accepts `acme_email` (or `email`), `http3`, `default_sni`,
 `client_auth`, `renewal_window_ratio`, and the DNS-01 options (`dns`,
@@ -1114,8 +1114,11 @@ Refusals:
   ``DNS provider `route53` is not implemented; this build ships `cloudflare` only``.
 - `protocols`, `ciphers`, `curves`, `alpn`, `on_demand`, `key_type`, `issuer`,
   and the other Caddy options not listed above are refused by name.
-- `tls internal` cannot be combined with `auto`, an ACME email, or certificate
-  files.
+- `tls internal` cannot be combined with `auto`, an ACME email, DNS-01 options,
+  or certificate files.
+- A TLS site with no usable certificate source (including `tls.auto` under
+  global `auto_https off`, or `tls.auto` without a valid public DNS hostname) is
+  refused.
 - Certificate files on a site with no name, or on the `_` site, are refused.
 
 **Changed in 0.2.0:** the internal authority's files moved to
