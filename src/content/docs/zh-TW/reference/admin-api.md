@@ -87,7 +87,7 @@ http://:8080 {
 | `pingclair_admin_http_requests_total` | `caddy_admin_http_requests_total` |
 | `pingclair_reverse_proxy_upstreams_healthy` | `caddy_reverse_proxy_upstreams_healthy` |
 
-Histogram 的 `_bucket`、`_sum` 與 `_count` 跟隨系列改名，舊名稱不再匯出。沒有對應名稱的連線、過載、快取、日誌丟棄、上游時間／錯誤／重試、TLS、H3、就緒、設定版本、佇列、circuit 與行程資源指標保留 `pingclair_`。名稱相同不代表完整標籤結構與 Caddy 相同。
+Histogram 的 `_bucket`、`_sum` 與 `_count` 跟隨系列改名，舊名稱不再匯出。沒有對應名稱的連線、過載、快取、日誌丟棄、上游時間／錯誤／重試、動態受信任代理來源更新與過時狀態（`pingclair_trusted_proxy_source_refreshes_total`、`pingclair_trusted_proxy_source_stale`、`pingclair_trusted_proxy_source_ranges` 與 `pingclair_trusted_proxy_source_last_success_timestamp_seconds`）、TLS、H3、就緒、設定版本、佇列、circuit 與行程資源指標保留 `pingclair_`。名稱相同不代表完整標籤結構與 Caddy 相同。
 
 ## 🧭 相關頁面
 
