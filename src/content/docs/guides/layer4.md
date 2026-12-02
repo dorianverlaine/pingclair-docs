@@ -79,8 +79,11 @@ The following configuration sends TLS connections for
 ```
 
 `tls sni` compares the complete Server Name Indication value without regard to
-ASCII letter case. A connection with another SNI value does not match this
-route.
+ASCII letter case. Valid Unicode IDNs configured in `tls sni`, static `proxy`
+hostnames, or `dynamic a` normalize to canonical lowercase ASCII A-labels
+(`xn--...`) at load and validation time while still requiring exact names
+without wildcards or regular expressions. A connection with another SNI value
+does not match this route.
 
 An `alpn` condition is case-sensitive:
 

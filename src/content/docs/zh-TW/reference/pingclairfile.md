@@ -36,6 +36,8 @@ http://[::1]:8080 {    # Plaintext HTTP for the host [::1].
 
 帶連接埠但沒有 scheme 的具名網站仍是 HTTPS；明文請加 `http://`。只有 scheme 而沒有連接埠的位址使用全域 `http_port` 或 `https_port`。方括號 IPv6 會命名網站，不再成為任意 Host 的後備；錯誤括號或 IPv6 會被拒絕。`http://0.0.0.0:8080` 是該連接埠的全域匹配。主機名稱比較忽略大小寫與尾端的點。
 
+🌐 **國際化網域名稱（IDN）：** 以 Unicode U-label 或 `*.` 萬用字元書寫的網域（例如 `例子.测试`、`*.例え.テスト`）會在載入與驗證時統一轉為小寫 ASCII A-label（`xn--...`）。相同規範也套用於網站位址、`host` 匹配器、TLS 憑證主體、`access_control` 的來源規則、`cors` 與 `admin` 的 origin、上游主機名稱，以及 Layer 4（`tls sni`、靜態上游與 `dynamic a`）；格式錯誤的 IDNA 標籤會在驗證階段被拒絕。
+
 ### 🔌 一個連接埠共用一個監聽器
 
 同一連接埠的網站共用 socket，以 Host 區分。明確 IP 位址與全介面網站合併後，前者也能從其他介面以相符 Host 存取；需要隔離時請用獨立連接埠。載入時會記錄合併。`0.0.0.0` 與 `[::]` 合併後使用 IPv6。
