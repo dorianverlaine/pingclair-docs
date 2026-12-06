@@ -41,7 +41,7 @@ application-protocol content remain opaque bytes at this layer.
 ## 📌 Syntax compatibility
 
 The configuration follows the shape of a caddy-l4 `layer4` block. This table
-identifies the forms that `v0.3.0-alpha.2` accepts:
+identifies the forms that `v0.3.0-alpha.3` accepts:
 
 | Form | Support |
 | --- | --- |

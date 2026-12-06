@@ -10,7 +10,7 @@ Each entry opens with a fixed header: the syntax, the default when the
 directive is absent, and where the directive may appear. It then describes what the
 directive does, what it refuses, and where it differs from Caddy.
 
-📌 This page describes **v0.3.0-alpha.2**. Behavior that changed from the 0.1.x line
+📌 This page describes **v0.3.0-alpha.3**. Behavior that changed from the 0.1.x line
 and the 0.2.0 release candidates is marked **Changed in 0.2.0**;
 [Upgrading](/start/upgrade/#️-what-changes-in-020) collects those changes in one
 place.
@@ -1279,8 +1279,11 @@ Refusals:
   names nothing, and a site address with a hostname already gets automatic
   HTTPS. Write `tls internal`, `tls <cert> <key>`, `tls <email>` or a
   `tls { … }` block.
-- `dns` accepts only `cloudflare`. Any other provider is refused:
-  ``DNS provider `route53` is not implemented; this build ships `cloudflare` only``.
+- `dns` accepts `cloudflare`, `alidns`, `dnspod`, `route53`, `digitalocean`,
+  `hetzner`, `desec`, `duckdns`, `rfc2136`, and `exec`. Each takes its own
+  positional or block settings; see
+  [DNS-01 providers](https://github.com/dorianverlaine/pingclair/blob/main/docs/dns01-providers.md)
+  for credentials and limits. An unknown provider name is refused by name.
 - `protocols`, `ciphers`, `curves`, `alpn`, `on_demand`, `key_type`, `issuer`,
   and the other Caddy options not listed above are refused by name.
 - `tls internal` cannot be combined with `auto`, an ACME email, DNS-01 options,
@@ -1366,7 +1369,7 @@ Caddy nests under `servers { … }` are accepted there.
 
 | Option | Syntax | Notes |
 | --- | --- | --- |
-| `acme_dns` | `acme_dns cloudflare <token>` | Global Cloudflare DNS-01 credentials; other providers are refused. |
+| `acme_dns` | `acme_dns <provider> …` | Global DNS-01 credentials; the same providers as a site `tls { dns … }` block ([DNS-01 providers](https://github.com/dorianverlaine/pingclair/blob/main/docs/dns01-providers.md)). |
 | `client_ip_headers` | `client_ip_headers <field> ...` | Ordered client-identity sources, also supported inside `servers`; only trusted peers may supply them. |
 | `default_sni` | `default_sni <name>` | Certificate name for a client without SNI, including HTTP/3; an explicit unknown name is still refused. |
 | `ocsp_stapling` | `ocsp_stapling off` | Accepted because this build does not staple OCSP. Bare and `on` forms are refused. |

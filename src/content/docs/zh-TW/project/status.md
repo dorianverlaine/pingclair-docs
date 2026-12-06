@@ -1,15 +1,15 @@
 ---
 title: 專案狀態
 h1_emoji: '📌'
-description: v0.3.0-alpha.2 預覽版支援的內容、刻意拒絕的設定、已知限制，以及升級前的準備。
+description: v0.3.0-alpha.3 預覽版支援的內容、刻意拒絕的設定、已知限制，以及升級前的準備。
 ---
 
-本頁說明 **v0.3.0-alpha.2** 的行為與已知限制。這是 0.3 系列的第二個預覽版，適用於
+本頁說明 **v0.3.0-alpha.3** 的行為與已知限制。這是 0.3 系列的第三個預覽版，適用於
 開發或預備環境；正式環境請先使用最新穩定版。
 
-## 📌 0.3.0-alpha.2 預覽版
+## 📌 0.3.0-alpha.3 預覽版
 
-`v0.3.0-alpha.2` 是預覽版。最新穩定版仍是 **v0.2.3**；`latest` 安裝與容器標籤
+`v0.3.0-alpha.3` 是預覽版。最新穩定版仍是 **v0.2.4**；`latest` 安裝與容器標籤
 繼續跟隨穩定版。[CHANGELOG](https://github.com/dorianverlaine/pingclair/blob/main/CHANGELOG.md)
 記錄完整變更與升級說明。
 
@@ -20,8 +20,11 @@ description: v0.3.0-alpha.2 預覽版支援的內容、刻意拒絕的設定、�
 - Layer 4 連線准入、工作階段記錄與 `l4_*` 指標（`alpha.1`）；
 - 更貼近 Caddyfile 的網站位址與 HTTPS 連接埠驗證、`map`、`invoke`、請求範圍存取記錄欄位，以及 `handle_errors` 內的 `reverse_proxy`（`alpha.1`）；
 - `trusted_proxies cloudflare` 動態抓取 Cloudflare CIDR、`maxmind_geolocation` 地理比對，以及 `geoip2` 與 `geoip2_vars` 查詢變數（`alpha.2`）；
-- Unicode IDN 正規化為小寫 ASCII A-label、經由 `/run/pingclair/control.sock` 同步執行的 `pc service reload`，以及包含 `pingclair adapt --report` 在內的第三方 Caddy 模組診斷（`alpha.2`）；以及
-- 空設定檔預設拒絕與 `{ allow_empty }` 選項、無監聽器終止 TLS 時延後初始化憑證儲存區，以及 HTTP/1.1、HTTP/2 與 HTTP/3 的傳輸層修正。
+- Unicode IDN 正規化為小寫 ASCII A-label、經由 `/run/pingclair/control.sock` 同步執行的 `pc service reload`，以及包含 `pingclair adapt --report` 在內的第三方 Caddy 模組診斷（`alpha.2`）；
+- 空設定檔預設拒絕與 `{ allow_empty }` 選項、無監聽器終止 TLS 時延後初始化憑證儲存區，以及 HTTP/1.1、HTTP/2 與 HTTP/3 的傳輸層修正；
+- 內建的 `jwt` HTTP 驗證處理器：支援 HMAC 密鑰、靜態金鑰或背景輪詢的 JWKS，並把驗證後的 claim 提供給處理器（`alpha.3`）；
+- 完整的 DNS-01 供應商家族：Route 53、DigitalOcean、Hetzner、deSEC、DuckDNS、RFC 2136（含 TSIG）與外部掛鉤腳本（`alpha.3`）；以及
+- [GHSA-689v-hjff-432m](https://github.com/dorianverlaine/pingclair/security/advisories/GHSA-689v-hjff-432m) 所述 HTTP/1.1 `Connection` 標頭強化（`alpha.3`）。
 
 ## ✅ 預覽版支援範圍
 
@@ -87,13 +90,13 @@ HTTP PROXY protocol 與其餘 caddy-l4 proxy 語法分別記錄於
 
 ## 🔁 升級至此預覽版
 
-預設安裝器仍會選取最新穩定版。安裝精確的 `v0.3.0-alpha.2` 二進位檔或容器標籤、
+預設安裝器仍會選取最新穩定版。安裝精確的 `v0.3.0-alpha.3` 二進位檔或容器標籤、
 驗證預備設定及保留回退路徑，見[升級與移除](/zh-TW/start/upgrade/)。
 
 ## 🐛 回報問題
 
 請在 [Pingclair issue tracker](https://github.com/dorianverlaine/pingclair/issues)
-回報程式或文件問題。
+回報程式或文件問題。疑似安全性漏洞請透過[安全性政策](https://github.com/dorianverlaine/pingclair/blob/main/.github/SECURITY.md)私下回報，不要開公開 issue。
 
 ## 📚 相關頁面
 
