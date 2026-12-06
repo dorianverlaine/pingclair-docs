@@ -438,6 +438,71 @@ example.com {
 }
 ```
 
+## jwt
+
+```text
+Syntax:   jwt [<matcher>] {
+              from_header            <field>
+              jwks_url               <url>
+              jwks_file              <path>
+              public_key             <pem> [<kid>]
+              public_key_file        <path> [<kid>]
+              secret                 <HS256|HS384|HS512> <base64_secret> [<kid>]
+              algorithms             <alg...>
+              issuer                 <iss...>
+              audience               <aud...>
+              clock_skew             <duration>
+              jwks_refresh_interval  <duration>
+              jwks_timeout           <duration>
+              jwks_max_staleness     <duration>
+          }
+Default:  no JWT verification; from_header Authorization; clock_skew 30s;
+          jwks_refresh_interval 15m; jwks_timeout 5s; jwks_max_staleness 24h
+Context:  site block, handle, route
+```
+
+在處理行程內驗證 HTTP/1.1、HTTP/2 與 HTTP/3 請求攜帶的 JSON Web Token（JWT），並在後續處理器執行前，對未經驗證或無效的請求直接回應 `401 Unauthorized` 與 `WWW-Authenticate` 質詢。與 `forward_auth` 不同，簽章與聲明檢查使用載入時讀取或背景輪詢的金鑰，不在請求路徑上發起任何網路呼叫。
+
+當 `from_header` 為 `Authorization` 時，請求必須採用 `Bearer` 驗證配置。若 `from_header` 指定其他標頭名稱，前導的 `Bearer` 前綴（若存在）會被剝除，直接寫在標頭中的權杖字串同樣會被接受。
+
+驗證成功後，純量與純量陣列聲明會透過 `{http.auth.claims.<name>}` 佔位符公開給後續指令與匹配器使用，包括 `header`、`request_header`、`reverse_proxy`、`respond` 與 `@vars {http.auth.claims.<name>}`。巢狀 JSON 物件會以 `.` 攤平至多四層、最多 128 筆項目，且原本即包含點號的鍵名優先於巢狀路徑。當 `{http.auth.user.id}` 未被其他認證方式設定時會回退讀取 `sub` 聲明，`php_fastcgi` 亦會將該值寫入 `REMOTE_USER`。
+
+遠端 `jwks_url` 快照由帶有正向抖動（jitter）的有界背景任務定期抓取。一旦已有有效快照且身分驗證伺服器之後回傳錯誤或逾時，先前已驗證的金鑰組會繼續服務至多 `jwks_max_staleness`，超過該期限後會採失敗關閉策略並回應 `401 Unauthorized`。
+
+拒絕條件：
+
+- 缺少設定區塊、空區塊，以及 `jwt` 後方的多餘位置參數都會被拒絕。
+- 每個 `jwt` 區塊必須設定 `jwks_url` 或靜態金鑰（`jwks_file`、`public_key`、`public_key_file` 或 `secret`），不得兩者皆無，亦不得混用。
+- 支援的 JWA 演算法為 `HS256`、`HS384`、`HS512`、`RS256`、`RS384`、`RS512`、`PS256`、`PS384`、`PS512`、`ES256`、`ES384` 與 `EdDSA`。系統一律拒絕 `none`，宣告非允許演算法的權杖會在任何金鑰查詢前遭到拒收；對稱式（`HS*`）與非對稱式演算法不可混用於同一份允許清單，對稱演算法亦不可搭配 `jwks_url`。
+- 非回環主機的 `jwks_url` 必須使用 `https://`，禁止 `#` 片段與內嵌認證資訊，且 `jwks_max_staleness` 必須大於 `jwks_refresh_interval`。
+- `clock_skew` 上限為 `5m`。缺少 `exp` 聲明的權杖一律遭拒絕。
+- `public_key` 與 `public_key_file` 只接受公開金鑰 PEM 區塊（`PUBLIC KEY`、`RSA PUBLIC KEY` 或 X.509 `CERTIFICATE`），私鑰會在載入時拒絕。
+- 為避免權杖外洩於 URL 或日誌並防止繞過 CSRF 防護，系統拒絕 `from_cookies` 與 `from_query`；Cookie 式登入入口應維持使用 `forward_auth`。沿用 `github.com/ggicci/caddy-jwt` 的舊選項名稱（`sign_key`、`sign_alg`、`jwk_url`、`issuer_whitelist` 與 `audience_whitelist`）時，錯誤訊息會直接說明對應的 Pingclair 寫法。
+
+```caddyfile
+api.example.com {
+    header X-Tenant {http.auth.claims.tenant}
+
+    jwt {
+        from_header Authorization
+        jwks_url https://id.example.com/.well-known/jwks.json
+        algorithms RS256 ES256 EdDSA
+        issuer https://id.example.com/
+        audience my-api
+    }
+
+    @admin vars {http.auth.claims.role} admin
+    handle @admin {
+        reverse_proxy 127.0.0.1:3000 {
+            header_up X-User {http.auth.claims.sub}
+        }
+    }
+    handle {
+        respond "Forbidden" 403
+    }
+}
+```
+
 ## limits
 
 ```text
