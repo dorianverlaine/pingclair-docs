@@ -184,7 +184,7 @@ entries.
 
 Every compiled module reports `package_url` as `pingclair`. Built-in
 features corresponding to a third-party Caddy module
-(`pingclair.handlers.rate_limit`, `pingclair.layer4`,
+(`pingclair.handlers.jwt`, `pingclair.handlers.rate_limit`, `pingclair.layer4`,
 `dns.providers.cloudflare`, `pingclair.ip_sources.cloudflare`,
 `pingclair.matchers.maxmind_geolocation`, `pingclair.geoip2`, and
 `pingclair.handlers.geoip2_vars`) also include a `caddy_module` field in

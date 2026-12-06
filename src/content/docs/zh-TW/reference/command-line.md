@@ -154,7 +154,7 @@ pingclair environ
 `standard` 模組名稱，僅保留 `pingclair.*` 項目。
 
 所有已編譯模組的 `package_url` 一律為 `pingclair`。針對第三方 Caddy 模組提供原生
-實作的內建能力（`pingclair.handlers.rate_limit`、`pingclair.layer4`、
+實作的內建能力（`pingclair.handlers.jwt`、`pingclair.handlers.rate_limit`、`pingclair.layer4`、
 `dns.providers.cloudflare`、`pingclair.ip_sources.cloudflare`、
 `pingclair.matchers.maxmind_geolocation`、`pingclair.geoip2` 與
 `pingclair.handlers.geoip2_vars`），另外會在 `--json` 輸出加入 `caddy_module`

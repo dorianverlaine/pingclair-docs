@@ -619,6 +619,101 @@ example.com {
 }
 ```
 
+## jwt
+
+```text
+Syntax:   jwt [<matcher>] {
+              from_header            <field>
+              jwks_url               <url>
+              jwks_file              <path>
+              public_key             <pem> [<kid>]
+              public_key_file        <path> [<kid>]
+              secret                 <HS256|HS384|HS512> <base64_secret> [<kid>]
+              algorithms             <alg...>
+              issuer                 <iss...>
+              audience               <aud...>
+              clock_skew             <duration>
+              jwks_refresh_interval  <duration>
+              jwks_timeout           <duration>
+              jwks_max_staleness     <duration>
+          }
+Default:  no JWT verification; from_header Authorization; clock_skew 30s;
+          jwks_refresh_interval 15m; jwks_timeout 5s; jwks_max_staleness 24h
+Context:  site block, handle, route
+```
+
+Verifies JSON Web Tokens (JWTs) in-process on HTTP/1.1, HTTP/2, and HTTP/3
+requests and rejects unauthenticated or invalid requests with
+`401 Unauthorized` and a `WWW-Authenticate` challenge before later handlers run.
+Unlike `forward_auth`, signature verification and claim checks use preloaded or
+background-polled keys and make no network call on the request path.
+
+When `from_header` is `Authorization`, the handler requires the `Bearer` scheme.
+When `from_header` names another header, a leading `Bearer` prefix is stripped if
+present and a bare token value is also accepted.
+
+After verification succeeds, scalar and scalar-array claims are exposed as
+`{http.auth.claims.<name>}` placeholders across downstream directives and
+matchers, including `header`, `request_header`, `reverse_proxy`, `respond`, and
+`@vars {http.auth.claims.<name>}`. Nested JSON objects are flattened with `.` up
+to four levels deep and at most 128 entries, with direct literal dotted keys
+taking precedence over nested paths. `{http.auth.user.id}` falls back to the
+`sub` claim when unset, and `php_fastcgi` exports that value as `REMOTE_USER`.
+
+Remote `jwks_url` snapshots are fetched by a bounded background task with positive
+jitter. If an identity provider returns an error or times out after a valid
+snapshot has been loaded, the previously validated key set stays in service up to
+`jwks_max_staleness`, after which verification fails closed with `401 Unauthorized`.
+
+Refusals:
+
+- Missing blocks, empty blocks, and positional arguments after `jwt` are
+  refused.
+- Every `jwt` block must configure either `jwks_url` or static keys
+  (`jwks_file`, `public_key`, `public_key_file`, or `secret`), never neither
+  and never both.
+- Allowed JWA algorithms are `HS256`, `HS384`, `HS512`, `RS256`, `RS384`,
+  `RS512`, `PS256`, `PS384`, `PS512`, `ES256`, `ES384`, and `EdDSA`. `none` is
+  always refused, tokens declaring an unlisted algorithm are rejected before any
+  key lookup, and symmetric (`HS*`) and asymmetric algorithms cannot share one
+  allowlist or be paired with `jwks_url`.
+- `jwks_url` requires `https://` for non-loopback hosts, forbids `#` fragments
+  and embedded credentials, and requires `jwks_max_staleness` to exceed
+  `jwks_refresh_interval`.
+- `clock_skew` is capped at `5m`. Tokens missing an `exp` claim are rejected.
+- `public_key` and `public_key_file` accept public PEM blocks (`PUBLIC KEY`,
+  `RSA PUBLIC KEY`, or X.509 `CERTIFICATE`) and refuse private keys at load.
+- `from_cookies` and `from_query` are refused so bearer tokens do not expose
+  credentials in URLs or logs or bypass CSRF protections; use `forward_auth` for
+  cookie-backed portals. Legacy `github.com/ggicci/caddy-jwt` subdirectives
+  (`sign_key`, `sign_alg`, `jwk_url`, `issuer_whitelist`, and
+  `audience_whitelist`) fail with migration messages naming their Pingclair
+  equivalents.
+
+```caddyfile
+api.example.com {
+    header X-Tenant {http.auth.claims.tenant}
+
+    jwt {
+        from_header Authorization
+        jwks_url https://id.example.com/.well-known/jwks.json
+        algorithms RS256 ES256 EdDSA
+        issuer https://id.example.com/
+        audience my-api
+    }
+
+    @admin vars {http.auth.claims.role} admin
+    handle @admin {
+        reverse_proxy 127.0.0.1:3000 {
+            header_up X-User {http.auth.claims.sub}
+        }
+    }
+    handle {
+        respond "Forbidden" 403
+    }
+}
+```
+
 ## limits
 
 ```text
