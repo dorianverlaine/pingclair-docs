@@ -154,12 +154,13 @@ pingclair environ
 `standard` 模組名稱，僅保留 `pingclair.*` 項目。
 
 所有已編譯模組的 `package_url` 一律為 `pingclair`。針對第三方 Caddy 模組提供原生
-實作的內建能力（`pingclair.handlers.jwt`、`pingclair.handlers.rate_limit`、`pingclair.layer4`、
-`dns.providers.cloudflare`、`pingclair.ip_sources.cloudflare`、
-`pingclair.matchers.maxmind_geolocation`、`pingclair.geoip2` 與
-`pingclair.handlers.geoip2_vars`），另外會在 `--json` 輸出加入 `caddy_module`
-欄位，並在 `--packages` 文字輸出加上 `caddy_module=<套件路徑>`，指出對應的 Caddy Go
-套件。
+實作的內建能力（`pingclair.handlers.jwt`、`pingclair.handlers.rate_limit`、
+`pingclair.handlers.trace`、`pingclair.layer4`、
+`pingclair.logging.encoders.transform`、`dns.providers.cloudflare`、
+`pingclair.ip_sources.cloudflare`、`pingclair.matchers.maxmind_geolocation`、
+`pingclair.geoip2` 與 `pingclair.handlers.geoip2_vars`），另外會在 `--json`
+輸出加入 `caddy_module` 欄位，並在 `--packages` 文字輸出加上
+`caddy_module=<套件路徑>`，指出對應的 Caddy Go 套件。
 
 admin API 以 Caddy 自己的名稱列出，而且只列這裡真的會回應的部分：`admin.api.load`、`admin.api.metrics` 與 `admin.api.reverse_proxy`。`admin.api.pki` 刻意不在清單中，因為 `/pki/` 沒有被服務——這份清單要能預告後續請求會得到什麼，所以它不再只印一個 `admin-api` 標籤。
 
