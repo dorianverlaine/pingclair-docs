@@ -6,8 +6,8 @@ sidebar:
 description: Install the v0.3 alpha preview without replacing the stable channel, validate an existing configuration, preserve the certificate store, and plan rollback.
 ---
 
-Version **v0.3.0-alpha.2** is a preview of the 0.3 line. The latest stable
-release remains **v0.2.3**, and the default installer and `latest` container
+Version **v0.3.0-alpha.3** is a preview of the 0.3 line. The latest stable
+release remains **v0.2.4**, and the default installer and `latest` container
 tag continue to follow stable releases.
 
 Read the complete
@@ -47,7 +47,7 @@ It verifies the selected archive against the SHA-256 in that channel:
 curl -fsSL https://releases.pingclair.com/pingclair/install.sh | sudo bash -s -- --prerelease
 ```
 
-The current channel names `v0.3.0-alpha.2`. The installer preserves the existing
+The current channel names `v0.3.0-alpha.3`. The installer preserves the existing
 configuration and TLS store. [Install](/start/install/#-install-the-preview)
 describes the shared installer behavior. If R2 is unavailable, the installer
 falls back to the newest GitHub prerelease and verifies its checksum file.
@@ -57,7 +57,7 @@ For containers, pin the exact prerelease tag:
 ```yaml
 services:
   pingclair:
-    image: ghcr.io/dorianverlaine/pingclair:v0.3.0-alpha.2
+    image: ghcr.io/dorianverlaine/pingclair:v0.3.0-alpha.3
 ```
 
 ```bash
@@ -78,7 +78,7 @@ The installer preserves `/etc/Pingclair/Pingclairfile`, the certificate store
 under `/var/lib/pingclair/.local/share/pingclair`, and the site files. A
 configured `storage file_system` path takes precedence over the default store.
 
-Keep the stable `v0.2.3` binary and its matching configuration. A preview
+Keep the stable `v0.2.4` binary and its matching configuration. A preview
 configuration may use directives that the stable binary cannot load.
 
 ## 🛡️ Check before switching

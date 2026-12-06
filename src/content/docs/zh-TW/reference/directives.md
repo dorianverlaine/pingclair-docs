@@ -8,7 +8,7 @@ description: 本參考涵蓋的 Pingclairfile 指令與全域選項：語法、�
 
 每個條目都以固定的表頭開始：語法、沒寫這個指令時的預設值，以及它可以出現的位置。接著說明指令做什麼、拒絕什麼，以及與 Caddy 的不同之處。
 
-📌 本頁描述的是 **v0.3.0-alpha.2**。與 0.1.x 系列及 0.2.0 候選版不同的行為，會以 **0.2.0 變更** 標示；[升級](/zh-TW/start/upgrade/#️-020-的變更) 把這些變更集中在同一處。
+📌 本頁描述的是 **v0.3.0-alpha.3**。與 0.1.x 系列及 0.2.0 候選版不同的行為，會以 **0.2.0 變更** 標示；[升級](/zh-TW/start/upgrade/#️-020-的變更) 把這些變更集中在同一處。
 
 📖 本頁只涵蓋語言的一部分。沒有列在這裡的指令仍會由 `pingclair validate` 檢查，而伺服器沒有實作的指令會被指名拒絕，而不是接受後忽略。
 
@@ -913,7 +913,7 @@ Context:  site block
 拒絕條件：
 
 - 裸的 `tls`——沒有參數也沒有區塊——會被拒絕，Caddy 也拒絕它：它什麼都沒有指名，而帶主機名稱的站台位址本來就會自動取得 HTTPS。請寫 `tls internal`、`tls <cert> <key>`、`tls <email>` 或 `tls { … }` 區塊。
-- `dns` 只接受 `cloudflare`。其他供應商都會被拒絕：``DNS provider `route53` is not implemented; this build ships `cloudflare` only``。
+- `dns` 接受 `cloudflare`、`alidns`、`dnspod`、`route53`、`digitalocean`、`hetzner`、`desec`、`duckdns`、`rfc2136` 與 `exec`。每個供應商有自己的位置參數或區塊設定；憑證與限制見 [DNS-01 供應商](https://github.com/dorianverlaine/pingclair/blob/main/docs/dns01-providers.md)。未知的供應商名稱會以名稱拒絕。
 - `protocols`、`ciphers`、`curves`、`alpn`、`on_demand`、`key_type`、`issuer`，以及上面沒有列出的其他 Caddy 選項，都會被指名拒絕。
 - `tls internal` 不能與 `auto`、ACME 電子郵件、DNS-01 選項或憑證檔一起使用。
 - 沒有可用憑證來源的 TLS 網站（包含在全域 `auto_https off` 下使用 `tls.auto`，或缺少合法公開 DNS 主機名稱的 `tls.auto`）會被拒絕。
@@ -978,7 +978,7 @@ http://:8080 {
 
 | 選項 | 語法 | 說明 |
 | --- | --- | --- |
-| `acme_dns` | `acme_dns cloudflare <token>` | 全域 Cloudflare DNS-01 憑證；其他 provider 被拒絕。 |
+| `acme_dns` | `acme_dns <provider> …` | 全域 DNS-01 憑證；供應商與網站的 `tls { dns … }` 區塊相同（[DNS-01 供應商](https://github.com/dorianverlaine/pingclair/blob/main/docs/dns01-providers.md)）。 |
 | `client_ip_headers` | `client_ip_headers <field> ...` | 依序查詢的用戶端身分來源，也可放在 `servers`；只有受信任對端可提供。 |
 | `default_sni` | `default_sni <name>` | 沒有 SNI 時選用的憑證名稱，包含 HTTP/3；明確但未知的名稱仍被拒絕。 |
 | `ocsp_stapling` | `ocsp_stapling off` | 本建置不附 OCSP 回應，因此接受 off；裸指令與 on 被拒絕。 |

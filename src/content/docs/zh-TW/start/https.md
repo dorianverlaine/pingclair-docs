@@ -85,7 +85,7 @@ notAfter=Dec 21 02:35:02 2026 GMT
 
 DNS-01 以發布一筆 TXT 記錄來證明你掌控某個名稱，而不是在 80 連接埠上回應。萬用字元憑證必須用它，80 連接埠關閉的主機也一樣。
 
-📌 **DNS-01 支援 Cloudflare，其他 provider 名稱會被拒絕。** 伺服器發布 ACME TXT 摘要，並保留同名的其他 TXT 記錄。
+📌 **DNS-01 支援內建的供應商家族：** `cloudflare`、`alidns`、`dnspod`、`route53`、`digitalocean`、`hetzner`、`desec`、`duckdns`、`rfc2136` 與 `exec`。每個供應商有自己的憑證設定；見 [DNS-01 供應商](https://github.com/dorianverlaine/pingclair/blob/main/docs/dns01-providers.md)。伺服器發布 ACME TXT 摘要，並保留同名的其他 TXT 記錄。
 
 設定需要 provider 區塊：
 

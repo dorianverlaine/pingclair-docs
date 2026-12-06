@@ -6,7 +6,7 @@ sidebar:
 description: 安裝 v0.3 alpha 預覽版、保留穩定通道、驗證既有設定、保存憑證儲存區，並規劃回退。
 ---
 
-**v0.3.0-alpha.2** 是 0.3 系列的預覽版。最新穩定版仍是 **v0.2.3**；預設安裝器
+**v0.3.0-alpha.3** 是 0.3 系列的預覽版。最新穩定版仍是 **v0.2.4**；預設安裝器
 與 `latest` 容器標籤繼續跟隨穩定版。
 
 替換二進位檔之前，請閱讀完整的
@@ -43,7 +43,7 @@ SHA-256 驗證選取的封存檔：
 curl -fsSL https://releases.pingclair.com/pingclair/install.sh | sudo bash -s -- --prerelease
 ```
 
-目前頻道指定 `v0.3.0-alpha.2`。安裝器會保留既有設定與 TLS store。
+目前頻道指定 `v0.3.0-alpha.3`。安裝器會保留既有設定與 TLS store。
 [安裝](/zh-TW/start/install/#-install-the-preview)說明共用的安裝器行為。無法連到
 R2 時，安裝器會改用 GitHub 上最新的預先發行版，並驗證其校驗和檔案。
 
@@ -52,7 +52,7 @@ R2 時，安裝器會改用 GitHub 上最新的預先發行版，並驗證其校
 ```yaml
 services:
   pingclair:
-    image: ghcr.io/dorianverlaine/pingclair:v0.3.0-alpha.2
+    image: ghcr.io/dorianverlaine/pingclair:v0.3.0-alpha.3
 ```
 
 ```bash
@@ -71,7 +71,7 @@ docker compose logs pingclair
 安裝器會保留 `/etc/Pingclair/Pingclairfile`、`/var/lib/pingclair/.local/share/pingclair`
 下的憑證儲存區與網站檔案。設定了 `storage file_system` 時，該路徑優先於預設儲存區。
 
-保留穩定版 `v0.2.3` 二進位檔與對應設定。預覽版設定可能使用穩定版無法載入的指令。
+保留穩定版 `v0.2.4` 二進位檔與對應設定。預覽版設定可能使用穩定版無法載入的指令。
 
 ## 🛡️ 切換前檢查
 

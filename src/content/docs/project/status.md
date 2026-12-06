@@ -1,17 +1,17 @@
 ---
 title: Project status
 h1_emoji: '📌'
-description: What the v0.3.0-alpha.2 preview supports, what it refuses by design, which limitations remain, and how to prepare for an upgrade.
+description: What the v0.3.0-alpha.3 preview supports, what it refuses by design, which limitations remain, and how to prepare for an upgrade.
 ---
 
 This page identifies the behavior and known limitations of
-**v0.3.0-alpha.2**, the second preview of the 0.3 line. Read it before using the
+**v0.3.0-alpha.3**, the third preview of the 0.3 line. Read it before using the
 preview outside a development or staging deployment.
 
-## 📌 The 0.3.0-alpha.2 preview
+## 📌 The 0.3.0-alpha.3 preview
 
-`v0.3.0-alpha.2` is a prerelease. The latest stable release remains
-**v0.2.3**, and `latest` installation and container tags continue to follow
+`v0.3.0-alpha.3` is a prerelease. The latest stable release remains
+**v0.2.4**, and `latest` installation and container tags continue to follow
 stable releases. The [changelog](https://github.com/dorianverlaine/pingclair/blob/main/CHANGELOG.md)
 records the complete changes and upgrade notes.
 
@@ -29,10 +29,18 @@ The 0.3 preview series adds:
   (`alpha.2`);
 - Unicode IDN normalization to lowercase ASCII A-labels, synchronous
   `pc service reload` over `/run/pingclair/control.sock`, and third-party Caddy
-  module diagnostics including `pingclair adapt --report` (`alpha.2`); and
+  module diagnostics including `pingclair adapt --report` (`alpha.2`);
 - `allow_empty` validation for empty configurations, lazy TLS certificate store
   initialization when no listener terminates TLS, and transport fixes across
-  HTTP/1.1, HTTP/2, and HTTP/3.
+  HTTP/1.1, HTTP/2, and HTTP/3;
+- the in-process `jwt` HTTP authentication handler, with HMAC secrets, static
+  keys, or a background-polled JWKS, and verified claims exposed to handlers
+  (`alpha.3`);
+- the complete DNS-01 driver family: Route 53, DigitalOcean, Hetzner, deSEC,
+  DuckDNS, RFC 2136 with TSIG, and external hook scripts (`alpha.3`); and
+- the HTTP/1.1 `Connection`-header hardening described in
+  [GHSA-689v-hjff-432m](https://github.com/dorianverlaine/pingclair/security/advisories/GHSA-689v-hjff-432m)
+  (`alpha.3`).
 
 ## ✅ What the preview supports
 
@@ -110,13 +118,16 @@ in [#345](https://github.com/dorianverlaine/pingclair/issues/345) and
 
 The default installer keeps selecting the latest stable release. Follow
 [Upgrading and removing](/start/upgrade/) to install the exact
-`v0.3.0-alpha.2` binary or container tag, validate a staged configuration, and
+`v0.3.0-alpha.3` binary or container tag, validate a staged configuration, and
 retain a rollback path.
 
 ## 🐛 Reporting a defect
 
 Report defects and documentation errors on the
 [Pingclair issue tracker](https://github.com/dorianverlaine/pingclair/issues).
+Report suspected security vulnerabilities privately through the
+[security policy](https://github.com/dorianverlaine/pingclair/blob/main/.github/SECURITY.md);
+do not open a public issue for them.
 
 ## 📚 Related pages
 
