@@ -1193,7 +1193,13 @@ receives no requests.
 
 Configure timeouts in a `transport http` block: `connect_timeout` (Caddy's
 `dial_timeout`), `first_byte_timeout` (Caddy's `response_header_timeout`),
-`read_timeout`, and `write_timeout`. `lb_try_duration` limits how long after the
+`read_timeout`, and `write_timeout`. Inside `transport http`,
+`proxy_protocol v1|v2` writes an HAProxy PROXY protocol header immediately
+after the upstream dial, before TLS negotiation and before any HTTP request
+bytes, using the accepted downstream client address as source and listener
+address as destination. When `proxy_protocol` is configured, upstream
+connection reuse is disabled so pooled HTTP/1.1 or HTTP/2 sessions never
+carry an earlier client's identity. `lb_try_duration` limits how long after the
 request arrived a new attempt may start; it does not terminate an active response.
 
 An upstream `103 Early Hints` reaches an HTTP/1.1 client before the final
@@ -1214,6 +1220,9 @@ Refusals:
 - The `transport http` options without an equivalent in this build
   (`read_buffer`, `write_buffer`, `max_conns_per_host`, `keepalive_interval`,
   and the others Caddy inherits from Go's HTTP client) are refused by name.
+- `transport http { proxy_protocol … }` accepts only a single `v1` or `v2`
+  argument with no block and no duplicates; writing `proxy_protocol` directly
+  inside `reverse_proxy` is refused.
 
 **Changed in 0.2.0:**
 

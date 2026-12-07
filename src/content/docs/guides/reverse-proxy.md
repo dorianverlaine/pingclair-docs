@@ -177,6 +177,35 @@ body is subject to `first_byte_timeout 1s` instead, and the client receives
 `dial_timeout` is not a `reverse_proxy` option; written there, `validate` refuses
 the file with `Unknown directive 'reverse_proxy: dial_timeout'`. Inside `transport http`, both `dial_timeout` and `connect_timeout` are accepted.
 
+## 🪪 Outbound PROXY protocol
+
+TLS backends that expect client addresses via HAProxy PROXY protocol before the
+TLS handshake (such as Stalwart Mail Server's HTTPS listener) require
+`proxy_protocol v1` or `proxy_protocol v2` inside `transport http`:
+
+```caddyfile
+mail.example.com {
+    reverse_proxy https://127.0.0.1:10443 {
+        transport http {
+            proxy_protocol v2
+            tls_server_name mail.example.com
+        }
+    }
+}
+```
+
+Pingclair writes the binary v2 or text v1 preamble immediately after connecting
+to the backend, before starting the TLS handshake (`tls_server_name`) and
+before sending HTTP request bytes. The same upstream connector serves
+HTTP/1.1, HTTP/2, and HTTP/3 downstreams identically, and transport preambles
+are excluded from HTTP response byte metrics.
+
+Because each PROXY header describes the downstream connection that initiated
+the dial, configuring `proxy_protocol` disables upstream connection reuse for
+that route so pooled sessions never attribute subsequent requests to an earlier
+client. Missing arguments, blocks, duplicate `proxy_protocol` lines, and
+unsupported versions fail closed at load time.
+
 ## 🔁 Hostname upstreams
 
 A hostname upstream supports applications whose IP address may change, such as
