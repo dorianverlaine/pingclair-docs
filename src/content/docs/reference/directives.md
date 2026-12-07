@@ -775,7 +775,10 @@ Syntax:   layer4 {
                   <listener-option> <value>
                   @name <matcher> ...
                   route [@name ...] {
-                      proxy <address>
+                      proxy [<address>] [{
+                          upstream <address>
+                          proxy_protocol v1|v2
+                      }]
                   }
               }
           }
@@ -817,21 +820,25 @@ Listener options:
 Durations use nginx stream syntax, including a bare integer in seconds.
 Buffer sizes use binary `k` and `m` units.
 
-`proxy` accepts one static host and port or one `dynamic a` source. A dynamic
-source accepts `name`, `port`, `resolvers`, `versions`, `valid`, `stale`, and
-`allow_ip`. A static hostname is resolved at load or reload; `dynamic a`
-refreshes DNS in the background. `tls sni`, static `proxy` hostnames, and
-`dynamic a` `name` fields normalize valid Unicode IDNs to lowercase ASCII
-A-labels (`xn--...`) at load time while still refusing wildcards, regular
-expressions, and malformed IDNA labels.
+`proxy` accepts one static host and port (positional or via `upstream`) or one
+`dynamic a` source, and optional `proxy_protocol v1|v2` to emit HAProxy PROXY
+v1/v2 headers before replaying preread client bytes (excluding PROXY headers
+from `l4_bytes_total` and `upstream_bytes_sent`). A dynamic source accepts
+`name`, `port`, `resolvers`, `versions`, `valid`, `stale`, and `allow_ip`. A
+static hostname is resolved at load or reload; `dynamic a` refreshes DNS in the
+background. `tls sni`, static `proxy` hostnames, and `dynamic a` `name` fields
+normalize valid Unicode IDNs to lowercase ASCII A-labels (`xn--...`) at load
+time while still refusing wildcards, regular expressions, and malformed IDNA
+labels.
 
-Invalid addresses, duplicate options, undefined matchers, malformed durations
-or sizes, more than one listener address in a block, and unsupported caddy-l4
-handlers or proxy options are refused.
+Invalid addresses, unknown `proxy_protocol` values, missing or duplicate
+sources, duplicate options, undefined matchers, malformed durations or sizes,
+more than one listener address in a block, and unsupported caddy-l4 handlers or
+proxy options are refused.
 
-Alpha boundaries: TCP only; no UDP, TLS termination, PROXY protocol, wildcard
-SNI matching, multiple upstreams, health checks, or weighted balancing. This is
-not full caddy-l4 syntax compatibility.
+Alpha boundaries: TCP only; no UDP, TLS termination, inbound L4 PROXY
+protocol, wildcard SNI matching, multiple upstreams, health checks, or weighted
+balancing. This is not full caddy-l4 syntax compatibility.
 
 ```caddyfile
 {
