@@ -858,7 +858,7 @@ Context:  site block, handle, route
 
 主動健康檢查會在請求之外探測每個上游。失敗的上游會在使用者請求到達之前離開輪替，並在達到設定的成功探測次數後重新加入。`backup` 上游只有在所有主要上游都無法使用時才會被使用。權重為 `0` 的上游會被排空：它不會收到任何請求。
 
-逾時設定寫在 `transport http` 區塊中：`connect_timeout`（Caddy 的 `dial_timeout`）、`first_byte_timeout`（Caddy 的 `response_header_timeout`）、`read_timeout` 與 `write_timeout`。`lb_try_duration` 限制請求抵達後多久之內還能開始新的嘗試；它不會切斷已在進行中的回應。
+逾時設定寫在 `transport http` 區塊中：`connect_timeout`（Caddy 的 `dial_timeout`）、`first_byte_timeout`（Caddy 的 `response_header_timeout`）、`read_timeout` 與 `write_timeout`。在同一個 `transport http` 區塊內，`proxy_protocol v1|v2` 會在每次建立上游 TCP 連線之後、進入 TLS 交握與任何 HTTP 資料之前送出 HAProxy PROXY 協定標頭，並以接受連線的下游客戶端與監聽器位址作為來源與目的欄位。啟用 `proxy_protocol` 時會停用上游連線池複用，確保後續請求不會沿用前一個客戶端的連線身分。`lb_try_duration` 限制請求抵達後多久之內還能開始新的嘗試；它不會切斷已在進行中的回應。
 
 上游的 `103 Early Hints` 會在最終回應之前送達 HTTP/1.1 用戶端；HTTP/2 路徑會由代理程式庫（`pingora-core 0.9.0`）丟棄過渡回應，HTTP/3 路徑則依設計略過。
 
@@ -869,6 +869,7 @@ Pingclair 自己產生的 `502` 或 `504` 會帶有 `Proxy-Status: pingclair; er
 - 未知的選項會以完整名稱被拒絕，例如 `Unknown directive 'reverse_proxy: dial_timeout'`。
 - 大於 100 的權重會被拒絕，所有主要上游權重都是 0 的上游池也會被拒絕。
 - 在這個建置中沒有對應實作的 `transport http` 選項（`read_buffer`、`write_buffer`、`max_conns_per_host`、`keepalive_interval`，以及其他 Caddy 從 Go HTTP 用戶端沿用的選項）會被指名拒絕。
+- `transport http { proxy_protocol … }` 僅接受單一引數 `v1` 或 `v2`，不接受區塊與重複宣告；將 `proxy_protocol` 直接寫在 `reverse_proxy` 頂層同樣會被拒絕。
 
 **0.2.0 變更**：
 
