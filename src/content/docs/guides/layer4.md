@@ -50,6 +50,7 @@ identifies the forms that `v0.3.0-alpha.3` accepts:
 | `@name tls`, `sni`, `alpn`, and `remote_ip` | Supported for TLS presence, exact SNI values, case-sensitive ALPN identifiers, and IP or CIDR peer matches. |
 | `route [@name …] { proxy … }` | Supported. Routes follow declaration order and the first match wins. |
 | `proxy host:port` | Supported with one static source. A static hostname is resolved at load or reload. |
+| `proxy { upstream host:port; proxy_protocol v1\|v2 }` / `proxy host:port { proxy_protocol v1\|v2 }` | Supported for outbound HAProxy PROXY protocol v1 or v2 headers on static `upstream` or `dynamic a` routes. |
 | `proxy { dynamic a { … } }` | A Pingclair extension for background DNS refresh. It is not a general caddy-l4 handler. |
 | Other caddy-l4 matchers, handlers, and proxy options | Refused during validation. |
 
@@ -209,6 +210,38 @@ DNS record changes without a configuration reload. Without `allow_ip`, a
 dynamic source accepts public unicast destinations only; an internal DNS
 source requires an explicit CIDR.
 
+## 🪪 Forward client addresses with PROXY protocol
+
+To preserve client IP addresses when forwarding TCP traffic to backends such as
+Stalwart Mail Server, set `proxy_protocol` to `v1` or `v2` inside a `proxy`
+block:
+
+```caddyfile
+{
+    layer4 {
+        0.0.0.0:25 {
+            route {
+                proxy {
+                    proxy_protocol v2
+                    upstream 127.0.0.1:10025
+                }
+            }
+        }
+    }
+}
+```
+
+Pingclair writes the HAProxy PROXY header once immediately after the upstream
+TCP connection succeeds and before replaying any preread TLS `ClientHello` bytes
+or client payload. The header encodes the accepted socket's canonicalized peer
+and local destination endpoints, supports both IPv4 and IPv6 addresses, and
+combines with static `upstream` (written inside the block or after `proxy`) or
+`dynamic a` sources.
+
+Proxy-generated PROXY headers are bounded by `proxy_connect_timeout`, are
+reported under connect failures/timeouts if writing the header fails, and are
+excluded from `l4_bytes_total` and `upstream_bytes_sent`.
+
 ## 📊 Observe Layer 4 sessions
 
 Global `metrics` enables Layer 4 collection. The existing HTTP `metrics`
@@ -299,7 +332,7 @@ Layer 4 configuration in service.
 ## 🚫 Alpha boundaries
 
 This alpha supports TCP only. It does not support UDP, TLS termination,
-PROXY protocol on either side, wildcard SNI matching through `layer4`, or
+inbound L4 PROXY protocol headers, wildcard SNI matching through `layer4`, or
 weighted load balancing.
 
 Each listener block names one address, each route names one static or dynamic
