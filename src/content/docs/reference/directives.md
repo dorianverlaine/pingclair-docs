@@ -1137,6 +1137,93 @@ http://:8080 {
 }
 ```
 
+## replace
+
+```text
+Syntax:   replace [<matcher>] [stream] [re] <search> <replacement> [{
+              max_size    <size>
+              compressed  <before_encode|skip|refuse>
+              match {
+                  status <code...>
+                  header <field> [<value>]
+              }
+          }]
+          replace [<matcher>] [stream] {
+              <search> <replacement>
+              literal <search> <replacement>
+              re <search> <replacement>
+              stream
+              max_size <size>
+              compressed <before_encode|skip|refuse>
+              match { ... }
+          }
+Default:  disabled; unbounded stream; compressed before_encode
+Context:  site block, handle, route
+```
+
+Performs streaming search-and-replace over identity response bodies across HTTP/1.1, HTTP/2, and HTTP/3. Rules execute sequentially in written order while holding only a bounded trailing carry window (`pattern_len - 1` bytes for literals and at most 4 KiB per regular-expression rule) so multi-chunk matches that cross chunk boundaries rewrite cleanly without buffering the full body.
+
+`replace` runs after `encode` compression negotiation so rewrites apply to plaintext bytes before `encode` compresses the output stream. `stream` is accepted as a compatible flag for configurations written for Caddy's `replace-response` module because every `replace` rule in Pingclair streams by default.
+
+- `max_size` limits the byte count processed per response before abandoning replacement, logging once, and forwarding the rest of the body untouched.
+- `compressed` controls responses that already carry a non-identity `Content-Encoding` from an upstream origin: `before_encode` (or `skip`, the default) passes those bodies through untouched, while `refuse` rejects them with `502`.
+- When static `file_server` routes carry `replace`, Pingclair serves the uncompressed representation so rewrites see plaintext and applies configured `encode` compression to the rewritten output.
+- Equal-length literal rewrites preserve `Content-Length`; length-changing rewrites remove `Content-Length`, add `Transfer-Encoding: chunked` on HTTP/1.1, weaken strong `ETag` validators, and strip stale digest headers.
+- Server-Sent Events (`text/event-stream`) flush completed event frames immediately when regular-expression rules do not span `\n\n` or `\r\n\r\n`.
+
+Refusals:
+
+- Empty search patterns, invalid regular expressions, duplicate `max_size`, `compressed`, or `match` subdirectives, `max_size 0`, and literal patterns longer than 64 KiB are refused at load.
+- Placing `replace` ahead of `encode` with the global `order` option is refused at load.
+
+```caddyfile
+example.com {
+    encode gzip
+    replace {
+        re "http://internal\.example" "https://cdn.example"
+        "old-token" "new-token"
+        max_size 10MiB
+    }
+    reverse_proxy 127.0.0.1:3000
+}
+```
+
+## replace_status
+
+```text
+Syntax:   replace_status [<matcher>] [re] <search> <code> [{
+              max_size    <size>
+              compressed  <before_encode|skip|refuse>
+              match {
+                  status <code...>
+                  header <field> [<value>]
+              }
+          }]
+Default:  disabled; max_size 64KiB; compressed before_encode
+Context:  site block, handle, route
+```
+
+Holds outgoing response headers and scans at most `max_size` bytes of the initial identity body prefix before sending headers downstream. When `search` matches (literally or as a regular expression with `re`), the server replaces the response status code with `code` (`200..=599`) and releases the buffered prefix followed by the remaining body stream. When `max_size` is reached without a match, the server releases the original headers and buffered prefix immediately and streams the rest of the body without inspecting further bytes.
+
+- Response cache hits and `text/event-stream` responses are bypassed so event streams never stall on prefix scanning.
+- `compressed` follows the same `before_encode` / `skip` and `refuse` (`502`) rules as `replace`.
+
+Refusals:
+
+- Status codes outside `200..=599`, empty patterns, invalid regular expressions, `max_size` outside `1B..=8MiB`, and `order` rules placing `replace_status` before `encode` are refused at load.
+
+```caddyfile
+example.com {
+    replace_status "FATAL_ERROR" 500 {
+        max_size 64KiB
+        match {
+            status 200
+        }
+    }
+    reverse_proxy 127.0.0.1:3000
+}
+```
+
 ## request_body
 
 ```text
