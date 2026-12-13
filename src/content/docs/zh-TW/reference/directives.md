@@ -807,6 +807,93 @@ http://:8080 {
 }
 ```
 
+## replace
+
+```text
+Syntax:   replace [<matcher>] [stream] [re] <search> <replacement> [{
+              max_size    <size>
+              compressed  <before_encode|skip|refuse>
+              match {
+                  status <code...>
+                  header <field> [<value>]
+              }
+          }]
+          replace [<matcher>] [stream] {
+              <search> <replacement>
+              literal <search> <replacement>
+              re <search> <replacement>
+              stream
+              max_size <size>
+              compressed <before_encode|skip|refuse>
+              match { ... }
+          }
+Default:  disabled; unbounded stream; compressed before_encode
+Context:  site block, handle, route
+```
+
+對 HTTP/1.1、HTTP/2 與 HTTP/3 的未壓縮回應本文執行串流搜尋與替換。規則會依撰寫順序逐一執行，每條規則僅保留有界尾端視窗（字面搜尋為 `pattern_len - 1` 位元組，正規表示式規則每條上限 4 KiB），因此跨 chunk 邊界的比對可直接改寫，不會把整份回應暫存進記憶體。
+
+`replace` 會在 `encode` 壓縮協商之後、壓縮編碼之前執行，讓改寫永遠作用在明文位元組上，再由 `encode` 壓縮輸出串流。因為 Pingclair 預設即以串流處理所有 `replace` 規則，來自 Caddy `replace-response` 外掛的 `stream` 旗標會被相容接受。
+
+- `max_size` 限制單一回應最多處理多少位元組；超過上限後會停止替換、記錄一次警告，並將後續本文原樣直通。
+- `compressed` 控制上游已帶有非 `identity` `Content-Encoding` 標頭的回應：`before_encode`（或 `skip`，預設）會跳過替換並原樣直通，`refuse` 則以 `502` 拒絕。
+- 當靜態 `file_server` 路由啟用 `replace` 時，伺服器會讀取未壓縮版本以利明文改寫，並在改寫後重新套用 `encode` 壓縮。
+- 等長字面替換會保留 `Content-Length`；可能改變長度的替換會移除 `Content-Length`、在 HTTP/1.1 加上 `Transfer-Encoding: chunked`、將強 `ETag` 轉為弱標籤並移除摘要標頭。
+- Server-Sent Events（`text/event-stream`）在正規表示式規則不會跨越多行事件分隔符（`\n\n` 或 `\r\n\r\n`）時，會於每個完整事件抵達後立即沖出。
+
+拒絕條件：
+
+- 空的搜尋樣式、無效正規表示式、重複的 `max_size` / `compressed` / `match` 子指令、`max_size 0`，以及超過 64 KiB 的字面搜尋樣式都會在載入時被拒絕。
+- 使用全域 `order` 把 `replace` 排在 `encode` 之前會在載入時被拒絕。
+
+```caddyfile
+example.com {
+    encode gzip
+    replace {
+        re "http://internal\.example" "https://cdn.example"
+        "old-token" "new-token"
+        max_size 10MiB
+    }
+    reverse_proxy 127.0.0.1:3000
+}
+```
+
+## replace_status
+
+```text
+Syntax:   replace_status [<matcher>] [re] <search> <code> [{
+              max_size    <size>
+              compressed  <before_encode|skip|refuse>
+              match {
+                  status <code...>
+                  header <field> [<value>]
+              }
+          }]
+Default:  disabled; max_size 64KiB; compressed before_encode
+Context:  site block, handle, route
+```
+
+在把回應標頭送給用戶端之前，先暫扣標頭並掃描最多 `max_size` 位元組的未壓縮回應本文前綴。一旦 `search` 在上限內比對成功（字面比對或搭配 `re` 的正規表示式），伺服器會將回應狀態碼改為 `code`（`200..=599`），隨即送出新標頭、已暫存的前綴與後續串流本文；若超過 `max_size` 仍未比對成功，則立即放行原狀態碼與前綴，後續本文直接串流不再掃描。
+
+- 回應快取命中與 `text/event-stream` 串流會略過此掃描，避免事件串流因等待前綴而延遲。
+- `compressed` 與 `replace` 共用相同的 `before_encode` / `skip` 與 `refuse`（`502`）規則。
+
+拒絕條件：
+
+- 不在 `200..=599` 的狀態碼、空樣式、無效正規表示式、超出 `1B..=8MiB` 的 `max_size`，以及把 `replace_status` 排在 `encode` 之前的 `order` 設定都會在載入時被拒絕。
+
+```caddyfile
+example.com {
+    replace_status "FATAL_ERROR" 500 {
+        max_size 64KiB
+        match {
+            status 200
+        }
+    }
+    reverse_proxy 127.0.0.1:3000
+}
+```
+
 ## request_body
 
 ```text
