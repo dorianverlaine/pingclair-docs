@@ -684,9 +684,11 @@ JSON 記錄的形狀是本伺服器自己的，不是 Caddy 的外層信封，�
 
 存取日誌是監聽器的屬性，與 Caddy 相同：任一網站的 `log` 會為該監聽器服務的每個請求開啟紀錄，而所有網站都沒寫 `log` 的監聽器一行都不寫。`Host` 未匹配任何網站、或在路由前就被拒絕的請求，會寫進程序日誌，也就是預設存取記錄器的位置。
 
-區塊選項包括 `output`（`stdout`、`stderr` 或 `file <path>`）、`format`（`json` 或 `console`）、`level`、`hostnames` 選擇器、`include` 與 `exclude` 過濾器、`sampling`，以及檔案輪替（`roll_size`、`roll_keep`、`roll_keep_for`、`mode`、`dir_mode` 與其他 `roll_*` 選項）。每筆 JSON 存取紀錄都帶有 `ts` 欄位：請求開始時距 Unix 紀元的秒數。
+區塊選項包括 `output`（`stdout`、`stderr` 或 `file <path>`）、`format`（`json`、`console`、`transform <template> [{ time_format <format>; time_local }]` 或 `filter { wrap transform <template> ... }`）、`level`、`hostnames` 選擇器、`include` 與 `exclude` 過濾器、`sampling`，以及檔案輪替（`roll_size`、`roll_keep`、`roll_keep_for`、`mode`、`dir_mode` 與其他 `roll_*` 選項）。每筆 JSON 存取紀錄都帶有 `ts` 欄位：請求開始時距 Unix 紀元的秒數。
 
-拒絕條件：全域通道不能使用 `hostnames`，因為它不屬於任何網站。宣告兩次的通道會被拒絕。
+`format transform` 會在設定載入時一次預先編譯模板，不會在每次請求時動態求值表達式。預設名稱 `COMMON_LOG`／`{common_log}` 與 `COMBINED_LOG`／`{combined_log}` 會展開為 Apache Common 與 Combined Log Format；欄位佔位符支援 `{request>method}`、`{request>uri}`、`{request>proto}`、`{request>client_ip}`、`{request>host}`、`{request>headers><Name>[>0]}`、`{resp_headers><Name>[>0]}`、`{status}`、`{bytes}`／`{size}`、`{duration}`、`{duration_ms}`、`{ts}`、`{request_id}` 與 `{extra.<key>}`。敏感標頭、URL 查詢密鑰與 `Referer` 查詢密鑰維持遮罩為 `REDACTED`，控制字元與引號也會轉義以防止日誌注入。可用的 `time_format` 值包含 `unix_seconds_float`、`unix_seconds`、`unix_milli`、`unix_nano`、`wall`、`wall_milli`、`common_log`、`iso8601` 與 `rfc3339`。
+
+拒絕條件：全域通道不能使用 `hostnames`，因為它不屬於任何網站。宣告兩次的通道會被拒絕。沒有名稱的全域程序日誌不接受 `format transform`，包含空佔位符、未知欄位或語法錯誤的模板也會被拒絕。
 
 紀錄在寫入前會先批次累積。跟不上的輸出端會丟棄紀錄，並在 `pingclair_access_log_dropped_total` 中計數。
 
@@ -694,6 +696,7 @@ JSON 記錄的形狀是本伺服器自己的，不是 Caddy 的外層信封，�
 example.com {
     log {
         output file /var/log/pingclair/access.log
+        format transform "{common_log}"
     }
 }
 ```
@@ -993,6 +996,40 @@ example.com {
         key ./certs/example.com.key
     }
     reverse_proxy localhost:3000
+}
+```
+
+## trace
+
+```text
+Syntax:   trace [<matcher>] [tag=<label>] [level=<level>] [body=<bytes>]
+          trace [<matcher>] {
+              tag   <label>
+              level trace|debug|info|warn|error
+              body  [<bytes>]
+          }
+Default:  disabled; level info; body 0 (bare `body` inside block defaults to 1024)
+Context:  site block, handle, handle_path, handle_errors, route
+```
+
+擷取符合路由的請求、回應中繼資料與選用的有限串流主體前綴，並透過目標 `http.handlers.trace` 在 HTTP/1.1、HTTP/2 與 HTTP/3 寫入結構化記錄到程序日誌。
+
+指定 `level`（例如 `debug`）時，會自動將程序日誌過濾器的 `http.handlers.trace` 開啟到所有路由中最低的等級，除非環境變數 `RUST_LOG` 已明確指定 `http.handlers.trace`。未符合的路由不會產生追蹤記錄。
+
+主體擷取只保留最多 `body` 個位元組（區塊內僅寫 `body` 時預設 `1024`，上限 `65536` 位元組），不會完整緩衝請求或回應串流。敏感標頭（`Authorization`、`Cookie`、`Set-Cookie`、API 金鑰）、`Referer` 查詢字串與 URL 查詢密鑰在格式化輸出時一律遮罩為 `REDACTED`。
+
+拒絕條件：未知選項名稱、不支援的日誌等級、非整數的 `body` 大小、超過 `65536` 的 `body` 上限與格式錯誤的參數會在載入設定與 Admin `/load` 時被拒絕。
+
+```caddyfile
+example.com {
+    route /api/* {
+        trace {
+            tag origin-debug
+            level debug
+            body 1024
+        }
+        reverse_proxy localhost:3000
+    }
 }
 ```
 

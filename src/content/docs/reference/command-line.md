@@ -184,12 +184,13 @@ entries.
 
 Every compiled module reports `package_url` as `pingclair`. Built-in
 features corresponding to a third-party Caddy module
-(`pingclair.handlers.jwt`, `pingclair.handlers.rate_limit`, `pingclair.layer4`,
-`dns.providers.cloudflare`, `pingclair.ip_sources.cloudflare`,
-`pingclair.matchers.maxmind_geolocation`, `pingclair.geoip2`, and
-`pingclair.handlers.geoip2_vars`) also include a `caddy_module` field in
-`--json` output and append `caddy_module=<package>` in `--packages` output
-naming the corresponding Caddy Go package.
+(`pingclair.handlers.jwt`, `pingclair.handlers.rate_limit`,
+`pingclair.handlers.trace`, `pingclair.layer4`,
+`pingclair.logging.encoders.transform`, `dns.providers.cloudflare`,
+`pingclair.ip_sources.cloudflare`, `pingclair.matchers.maxmind_geolocation`,
+`pingclair.geoip2`, and `pingclair.handlers.geoip2_vars`) also include a
+`caddy_module` field in `--json` output and append `caddy_module=<package>` in
+`--packages` output naming the corresponding Caddy Go package.
 
 The admin API appears under Caddy's own names, and only for the parts that
 answer here: `admin.api.load`, `admin.api.metrics` and

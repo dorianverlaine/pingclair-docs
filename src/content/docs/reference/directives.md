@@ -916,11 +916,25 @@ site — or one refused before routing — is written to the process log, which 
 where the default access logger goes.
 
 Block options include `output` (`stdout`, `stderr`, or `file <path>`), `format`
-(`json` or `console`), `level`, the `hostnames` selector, `include` and
-`exclude` filters, `sampling`, and file rotation (`roll_size`, `roll_keep`,
-`roll_keep_for`, `mode`, `dir_mode`, and the other `roll_*` options). Each JSON
-access record carries a `ts` field: seconds since the Unix epoch at which the
-request began.
+(`json`, `console`, `transform <template> [{ time_format <format>; time_local }]`,
+or `filter { wrap transform <template> ... }`), `level`, the `hostnames`
+selector, `include` and `exclude` filters, `sampling`, and file rotation
+(`roll_size`, `roll_keep`, `roll_keep_for`, `mode`, `dir_mode`, and the other
+`roll_*` options). Each JSON access record carries a `ts` field: seconds since
+the Unix epoch at which the request began.
+
+`format transform` precompiles the template once when configuration loads rather
+than evaluating dynamic expressions per request. Named presets `COMMON_LOG` /
+`{common_log}` and `COMBINED_LOG` / `{combined_log}` expand Apache Common and
+Combined Log Format; field placeholders accept `{request>method}`,
+`{request>uri}`, `{request>proto}`, `{request>client_ip}`, `{request>host}`,
+`{request>headers><Name>[>0]}`, `{resp_headers><Name>[>0]}`, `{status}`,
+`{bytes}`/`{size}`, `{duration}`, `{duration_ms}`, `{ts}`, `{request_id}`, and
+`{extra.<key>}`. Sensitive headers, URL query secrets, and `Referer` query
+secrets remain masked as `REDACTED`, and control bytes and quotes are escaped to
+prevent log injection. Available `time_format` values are
+`unix_seconds_float`, `unix_seconds`, `unix_milli`, `unix_nano`, `wall`,
+`wall_milli`, `common_log`, `iso8601`, and `rfc3339`.
 
 The JSON record's shape is this server's own, not Caddy's envelope, so a
 pipeline written against a Caddy deployment reads different keys. The two are
@@ -944,7 +958,9 @@ one table:
 | `.level`, `.logger`, `.msg` | — | Caddy's log envelope; here the record is the whole object |
 
 Refusals: a global channel may not use `hostnames`, because it is not attached
-to a site. A channel declared twice is refused.
+to a site. A channel declared twice is refused. `format transform` is refused on
+the unnamed global process log and when a template contains an empty or unknown
+placeholder or invalid syntax.
 
 Records are batched before they are written. A sink that cannot keep up drops
 records and counts them in `pingclair_access_log_dropped_total`.
@@ -953,6 +969,7 @@ records and counts them in `pingclair_access_log_dropped_total`.
 example.com {
     log {
         output file /var/log/pingclair/access.log
+        format transform "{common_log}"
     }
 }
 ```
@@ -1400,6 +1417,51 @@ example.com {
         key ./certs/example.com.key
     }
     reverse_proxy localhost:3000
+}
+```
+
+## trace
+
+```text
+Syntax:   trace [<matcher>] [tag=<label>] [level=<level>] [body=<bytes>]
+          trace [<matcher>] {
+              tag   <label>
+              level trace|debug|info|warn|error
+              body  [<bytes>]
+          }
+Default:  disabled; level info; body 0 (bare `body` inside block defaults to 1024)
+Context:  site block, handle, handle_path, handle_errors, route
+```
+
+Captures matched requests, response metadata, and optional bounded streaming
+body prefixes, writing structured records under target `http.handlers.trace` to
+the process log across HTTP/1.1, HTTP/2, and HTTP/3.
+
+Setting `level` (such as `debug`) opens `http.handlers.trace` in the process log
+filter to the lowest active severity configured across all routes unless `RUST_LOG`
+explicitly sets `http.handlers.trace`. Requests on unmatched routes remain
+untraced.
+
+Body capture records only up to `body` bytes (`1024` when omitted on bare `body`,
+capped at `65536` bytes) without buffering full request or response streams.
+Sensitive headers (`Authorization`, `Cookie`, `Set-Cookie`, API keys), `Referer`
+query strings, and sensitive URL query parameters are masked as `REDACTED` when
+formatted.
+
+Refusals: invalid option names, unknown log levels, non-integer `body` sizes,
+`body` values above `65536`, and unclosed arguments are refused at load time and
+on Admin `/load`.
+
+```caddyfile
+example.com {
+    route /api/* {
+        trace {
+            tag origin-debug
+            level debug
+            body 1024
+        }
+        reverse_proxy localhost:3000
+    }
 }
 ```
 
