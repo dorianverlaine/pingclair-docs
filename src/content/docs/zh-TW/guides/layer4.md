@@ -43,6 +43,7 @@ TLS 不會在此終止。上游收到用戶端的 ClientHello 並執行握手。
 | `@name tls`、`sni`、`alpn` 與 `remote_ip` | 支援 TLS 存在、完整 SNI 值、區分大小寫的 ALPN 識別碼，以及 IP 或 CIDR 對端比對。 |
 | `route [@name …] { proxy … }` | 支援。路由依宣告順序評估，第一條符合的路由優先。 |
 | `proxy host:port` | 支援一個靜態來源。靜態主機名稱只在載入或重新載入時解析。 |
+| `proxy { upstream host:port; proxy_protocol v1\|v2 }`／`proxy host:port { proxy_protocol v1\|v2 }` | 支援在靜態 `upstream` 或 `dynamic a` 路由輸出 HAProxy PROXY protocol v1 或 v2 標頭。 |
 | `proxy { dynamic a { … } }` | Pingclair 用於背景 DNS 重新整理的擴充形式，不是通用的 caddy-l4 處理常式。 |
 | 其他 caddy-l4 匹配器、處理常式與 proxy 選項 | 驗證時拒絕。 |
 
@@ -192,6 +193,34 @@ Layer 4 大小使用二進位的 `k` 與 `m` 單位。沒有接尾字元的時�
 請使用 `dynamic a`。未設定 `allow_ip` 時，動態來源只接受公網單播目的地；內部 DNS
 來源必須明確列出 CIDR。
 
+## 🪪 以 PROXY protocol 轉送用戶端位址
+
+若要在轉送原始 TCP 流量到 Stalwart 等後端伺服器時保留用戶端來源 IP，請在
+`proxy` 區塊中將 `proxy_protocol` 設為 `v1` 或 `v2`：
+
+```caddyfile
+{
+    layer4 {
+        0.0.0.0:25 {
+            route {
+                proxy {
+                    proxy_protocol v2
+                    upstream 127.0.0.1:10025
+                }
+            }
+        }
+    }
+}
+```
+
+Pingclair 會在連接上游成功後、重播任何預讀的 TLS `ClientHello` 或用戶端資料
+之前，恰好寫入一次 HAProxy PROXY 標頭。標頭使用已接受 socket 正規化後的對端
+與本機目的端點，同時支援 IPv4 與 IPv6 位址，並可搭配靜態 `upstream`（寫在區塊
+內或 `proxy` 後方）或 `dynamic a` 來源。
+
+代理產生的 PROXY 標頭受 `proxy_connect_timeout` 上限控制，寫入失敗時會回報為
+連線階段失敗或逾時，且不計入 `l4_bytes_total` 與 `upstream_bytes_sent`。
+
 ## 📊 觀察 Layer 4 工作階段
 
 全域 `metrics` 會啟用 Layer 4 收集；既有的 HTTP `metrics` 端點會提供這些計數器。
@@ -272,7 +301,7 @@ openssl s_client \
 
 ## 🚫 Alpha 邊界
 
-此 alpha 僅支援 TCP，不支援 UDP、TLS 終止、任一方向的 PROXY protocol、
+此 alpha 僅支援 TCP，不支援 UDP、TLS 終止、入站方向（inbound）的 Layer 4 PROXY protocol、
 透過 `layer4` 的萬用字元 SNI 比對，或加權負載平衡。
 
 每個監聽器區塊指定一個位址，每條路由指定一個靜態或動態上游，路由區塊內只有一個

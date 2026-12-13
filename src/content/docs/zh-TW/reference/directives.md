@@ -551,7 +551,10 @@ Syntax:   layer4 {
                   <listener-option> <value>
                   @name <matcher> ...
                   route [@name ...] {
-                      proxy <address>
+                      proxy [<address>] [{
+                          upstream <address>
+                          proxy_protocol v1|v2
+                      }]
                   }
               }
           }
@@ -591,17 +594,21 @@ Context:  global options
 時間使用 nginx stream 語法，單獨整數代表秒數。緩衝大小使用二進位的 `k` 與
 `m` 單位。
 
-`proxy` 接受一個靜態 host 與 port，或一個 `dynamic a` 來源。動態來源接受
-`name`、`port`、`resolvers`、`versions`、`valid`、`stale` 與 `allow_ip`。
-靜態主機名稱在載入或重新載入時解析；`dynamic a` 會在背景重新整理 DNS。
-`tls sni`、靜態 `proxy` 主機名稱與 `dynamic a` 的 `name` 會將有效的 Unicode IDN
-在載入時正規化為小寫 ASCII A-label（`xn--...`），同時仍拒絕萬用字元、正規表示式與格式錯誤的 IDNA 標籤。
+`proxy` 接受一個靜態 host 與 port（寫在位置參數或 `upstream`）或一個 `dynamic a`
+來源，並支援選用的 `proxy_protocol v1|v2` 在重播預讀用戶端位元組前送出
+HAProxy PROXY v1／v2 標頭（代理產生的標頭不計入 `l4_bytes_total` 與
+`upstream_bytes_sent`）。動態來源接受 `name`、`port`、`resolvers`、`versions`、
+`valid`、`stale` 與 `allow_ip`。靜態主機名稱在載入或重新載入時解析；`dynamic a`
+會在背景重新整理 DNS。`tls sni`、靜態 `proxy` 主機名稱與 `dynamic a` 的
+`name` 會將有效的 Unicode IDN 在載入時正規化為小寫 ASCII A-label（`xn--...`），
+同時仍拒絕萬用字元、正規表示式與格式錯誤的 IDNA 標籤。
 
-無效位址、重複選項、未定義匹配器、格式錯誤的時間或大小、同一區塊內多個監聽位址，
-以及不支援的 caddy-l4 處理常式或 proxy 選項，都會被拒絕。
+無效位址、未知的 `proxy_protocol` 值、缺少或重複的來源、重複選項、未定義匹配器、
+格式錯誤的時間或大小、同一區塊內多個監聽位址，以及不支援的 caddy-l4 處理常式或
+proxy 選項，都會被拒絕。
 
-Alpha 邊界：僅支援 TCP；不支援 UDP、TLS 終止、PROXY protocol、萬用字元
-SNI 比對、多個上游、健康檢查或加權負載平衡。這不是完整的 caddy-l4 語法相容性。
+Alpha 邊界：僅支援 TCP；不支援 UDP、TLS 終止、入站方向 Layer 4 PROXY protocol、
+萬用字元 SNI 比對、多個上游、健康檢查或加權負載平衡。這不是完整的 caddy-l4 語法相容性。
 
 ```caddyfile
 {
