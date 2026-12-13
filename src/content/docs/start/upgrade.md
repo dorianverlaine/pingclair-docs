@@ -6,8 +6,8 @@ sidebar:
 description: Install the v0.3 alpha preview without replacing the stable channel, validate an existing configuration, preserve the certificate store, and plan rollback.
 ---
 
-Version **v0.3.0-alpha.3** is a preview of the 0.3 line. The latest stable
-release remains **v0.2.4**, and the default installer and `latest` container
+Version **v0.3.0-alpha.5** is a preview of the 0.3 line. The latest stable
+release remains **v0.2.5**, and the default installer and `latest` container
 tag continue to follow stable releases.
 
 Read the complete
@@ -24,7 +24,10 @@ binary can load.
 | Trusted proxies & GeoIP | `trusted_proxies cloudflare` fetches Cloudflare CIDR ranges dynamically, and `maxmind_geolocation`, `geoip2`, and `geoip2_vars` add offline `.mmdb` matching and lookup variables without third-party Go modules. |
 | Unicode IDNs & module diagnostics | Valid internationalized domain names normalize to lowercase ASCII A-labels, `adapt --report` inventories unimplemented third-party Caddy modules, and `list-modules` emits `caddy_module` counterparts. |
 | Lazy certificate storage | Deployments where no listener terminates TLS skip opening `PINGCLAIR_TLS_STORE`, constructing ACME managers, and starting background renewal. |
-| Service reload & DNS-01 | `pc service reload` runs synchronous `pingclair service apply-reload` over `/run/pingclair/control.sock`, and `tls { dns cloudflare … }` no longer requires a separate `auto` option. |
+| Service reload & DNS-01 | `pc service reload` runs synchronous `pingclair service apply-reload` over `/run/pingclair/control.sock`, and `tls { dns <provider> … }` supports Cloudflare, Alibaba Cloud, DNSPod, Route 53, DigitalOcean, Hetzner, deSEC, DuckDNS, RFC 2136, and `exec` without a separate `auto` option. |
+| Authentication & observability | Native `jwt` verifies HMAC/RSA/EC/EdDSA tokens in-process, `format transform` writes redacted template access logs, and `trace` logs bounded request/response prefixes. |
+| Outbound PROXY protocol | `layer4` `proxy` routes and `reverse_proxy { transport http { proxy_protocol v1\|v2 } }` emit HAProxy PROXY v1 or v2 headers before TLS ClientHello or HTTP bytes. |
+| Streaming body replacement | `replace` and `replace_status` rewrite bounded plaintext streams ahead of compression across HTTP/1.1, HTTP/2, and HTTP/3; handlers configured before `encode` are refused at load time. |
 | Linux tarball requirements | Release tarballs are dynamically linked on Ubuntu 24.04 (`glibc` 2.39+ and GNU C++ runtime). Older hosts and minimal containers should use the container image or build from source. |
 | Layer 4 | A global `layer4` block adds raw TCP routing by TLS SNI, ALPN, and source address, with static or dynamic DNS upstreams. Existing HTTP configurations do not need a Layer 4 block. |
 | Caddyfile validation | Site addresses and TLS placement follow the current Caddyfile rules more closely. A configuration that places plaintext on the HTTPS port, or combines a scheme and port inconsistently, is refused at load. |
@@ -47,7 +50,7 @@ It verifies the selected archive against the SHA-256 in that channel:
 curl -fsSL https://releases.pingclair.com/pingclair/install.sh | sudo bash -s -- --prerelease
 ```
 
-The current channel names `v0.3.0-alpha.3`. The installer preserves the existing
+The current channel names `v0.3.0-alpha.5`. The installer preserves the existing
 configuration and TLS store. [Install](/start/install/#-install-the-preview)
 describes the shared installer behavior. If R2 is unavailable, the installer
 falls back to the newest GitHub prerelease and verifies its checksum file.
@@ -57,7 +60,7 @@ For containers, pin the exact prerelease tag:
 ```yaml
 services:
   pingclair:
-    image: ghcr.io/dorianverlaine/pingclair:v0.3.0-alpha.3
+    image: ghcr.io/dorianverlaine/pingclair:v0.3.0-alpha.5
 ```
 
 ```bash
@@ -78,7 +81,7 @@ The installer preserves `/etc/Pingclair/Pingclairfile`, the certificate store
 under `/var/lib/pingclair/.local/share/pingclair`, and the site files. A
 configured `storage file_system` path takes precedence over the default store.
 
-Keep the stable `v0.2.4` binary and its matching configuration. A preview
+Keep the stable `v0.2.5` binary and its matching configuration. A preview
 configuration may use directives that the stable binary cannot load.
 
 ## 🛡️ Check before switching

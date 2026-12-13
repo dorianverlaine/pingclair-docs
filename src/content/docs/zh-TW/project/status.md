@@ -1,15 +1,15 @@
 ---
 title: 專案狀態
 h1_emoji: '📌'
-description: v0.3.0-alpha.3 預覽版支援的內容、刻意拒絕的設定、已知限制，以及升級前的準備。
+description: v0.3.0-alpha.5 預覽版支援的內容、刻意拒絕的設定、已知限制，以及升級前的準備。
 ---
 
-本頁說明 **v0.3.0-alpha.3** 的行為與已知限制。這是 0.3 系列的第三個預覽版，適用於
+本頁說明 **v0.3.0-alpha.5** 的行為與已知限制。這是 0.3 系列的第五個預覽版，適用於
 開發或預備環境；正式環境請先使用最新穩定版。
 
-## 📌 0.3.0-alpha.3 預覽版
+## 📌 0.3.0-alpha.5 預覽版
 
-`v0.3.0-alpha.3` 是預覽版。最新穩定版仍是 **v0.2.4**；`latest` 安裝與容器標籤
+`v0.3.0-alpha.5` 是預覽版。最新穩定版仍是 **v0.2.5**；`latest` 安裝與容器標籤
 繼續跟隨穩定版。[CHANGELOG](https://github.com/dorianverlaine/pingclair/blob/main/CHANGELOG.md)
 記錄完整變更與升級說明。
 
@@ -24,21 +24,25 @@ description: v0.3.0-alpha.3 預覽版支援的內容、刻意拒絕的設定、�
 - 空設定檔預設拒絕與 `{ allow_empty }` 選項、無監聽器終止 TLS 時延後初始化憑證儲存區，以及 HTTP/1.1、HTTP/2 與 HTTP/3 的傳輸層修正；
 - 內建的 `jwt` HTTP 驗證處理器：支援 HMAC 密鑰、靜態金鑰或背景輪詢的 JWKS，並把驗證後的 claim 提供給處理器（`alpha.3`）；
 - 完整的 DNS-01 供應商家族：Route 53、DigitalOcean、Hetzner、deSEC、DuckDNS、RFC 2136（含 TSIG）與外部掛鉤腳本（`alpha.3`）；以及
-- [GHSA-689v-hjff-432m](https://github.com/dorianverlaine/pingclair/security/advisories/GHSA-689v-hjff-432m) 所述 HTTP/1.1 `Connection` 標頭強化（`alpha.3`）。
+- [GHSA-689v-hjff-432m](https://github.com/dorianverlaine/pingclair/security/advisories/GHSA-689v-hjff-432m) 所述 HTTP/1.1 `Connection` 標頭強化（`alpha.3`）；
+- 請求路徑安全性強化：涵蓋轉送 IPv4-mapped 位址正規化、`CF-Connecting-IP` 重建、固定 Prometheus `method` 標籤、`jwt { from_header … }` 存取記錄遮罩、FastCGI 編碼分隔符拒絕、`101` hop-by-hop 標頭過濾，以及 `try_files` 與 `file_server { hide … }` 路徑正規化（`alpha.4`）；
+- 範本化存取記錄（`format transform`）與路由範圍的有界請求／回應檢查器 `trace`（`alpha.5`）；
+- Layer 4 `proxy` 路由與 `reverse_proxy` HTTP 傳輸的出站 HAProxy PROXY protocol v1 與 v2 標頭（`alpha.5`）；以及
+- 與壓縮管線在壓縮前融合的有界串流回應本文替換（`replace` 與 `replace_status`），涵蓋 HTTP/1.1、HTTP/2 與 HTTP/3（`alpha.5`）。
 
 ## ✅ 預覽版支援範圍
 
 | 領域 | 支援 |
 | --- | --- |
-| HTTP | 以同一份設定提供 HTTP/1.1、HTTP/2 與 HTTP/3。 |
+| HTTP | 以同一份設定提供 HTTP/1.1、HTTP/2 與 HTTP/3，並支援串流 `replace` 與 `replace_status`。 |
 | TLS | 公開 ACME 憑證、持續保存的內部憑證授權單位、手動憑證檔案，以及 Layer 4 監聽器的 TLS 直通；僅在有監聽器終止 TLS 時才初始化憑證儲存區。 |
 | 靜態檔案 | 壓縮、range、條件式請求、預先壓縮檔案與 Markdown 協商。 |
-| 反向代理 | 多個上游、負載平衡政策、健康檢查、重試、斷路器、有界過載佇列，以及 `trusted_proxies cloudflare`。 |
+| 反向代理 | 多個上游、負載平衡政策、健康檢查、重試、斷路器、有界過載佇列、出站 `proxy_protocol` v1/v2，以及 `trusted_proxies cloudflare`。 |
 | FastCGI | HTTP/1.1、HTTP/2 與 HTTP/3 上的 `php_fastcgi`。 |
-| Layer 4 | 依 TLS SNI、ALPN 或來源位址路由 TCP；靜態與動態 DNS 上游；有界准入與轉送；記錄與指標。 |
-| 可觀測性 | HTTP 與 Layer 4 的結構化存取記錄、程序記錄與 Prometheus 指標。 |
+| Layer 4 | 依 TLS SNI、ALPN 或來源位址路由 TCP；靜態與動態 DNS 上游；出站 `proxy_protocol` v1/v2；有界准入與轉送；記錄與指標。 |
+| 可觀測性 | 結構化 JSON 與 `format transform` 存取記錄、路由範圍 `trace` 記錄、程序記錄，以及 HTTP 與 Layer 4 的 Prometheus 指標。 |
 | 管理 | Admin API 讀取、設定載入、重新載入與同步 `pc service reload`。 |
-| 設定 | Caddyfile 結構，涵蓋 `maxmind_geolocation`、`geoip2`/`geoip2_vars`、IDN 正規化、`{ allow_empty }` 選項，以及 Caddy 未定義能力所採用的 nginx 名稱。 |
+| 設定 | Caddyfile 結構，涵蓋 `jwt`、`maxmind_geolocation`、`geoip2`/`geoip2_vars`、IDN 正規化、`{ allow_empty }` 選項，以及 Caddy 未定義能力所採用的 nginx 名稱。 |
 
 ## 🛡️ 伺服器刻意拒絕的名稱
 
@@ -59,16 +63,15 @@ Layer 4 監聽器僅支援 TCP。目前限制如下：
 
 - 不支援 UDP；
 - 不支援 TLS termination；
-- 入口與上游都不支援 PROXY protocol；
+- Layer 4 監聽器不支援入站（inbound）PROXY protocol（連往上游的出站 PROXY protocol v1 與 v2 已支援）；
 - `layer4` 不提供萬用字元 SNI 匹配器；
 - 每個區塊只能有一個監聽位址；
 - 每條路由只能有一個靜態或動態上游；
 - 每條路由只能有一個 `proxy` 處理常式；以及
 - 不提供主動健康檢查或加權負載平衡。
 
-HTTP PROXY protocol 與其餘 caddy-l4 proxy 語法分別記錄於
-[#345](https://github.com/dorianverlaine/pingclair/issues/345) 與
-[#346](https://github.com/dorianverlaine/pingclair/issues/346)。
+其餘 caddy-l4 能力（UDP、上游集區、主動健康檢查與入站 Layer 4 PROXY protocol）記錄於
+[#347](https://github.com/dorianverlaine/pingclair/issues/347)。
 
 ## ⚠️ 其他已知限制
 
@@ -90,7 +93,7 @@ HTTP PROXY protocol 與其餘 caddy-l4 proxy 語法分別記錄於
 
 ## 🔁 升級至此預覽版
 
-預設安裝器仍會選取最新穩定版。安裝精確的 `v0.3.0-alpha.3` 二進位檔或容器標籤、
+預設安裝器仍會選取最新穩定版。安裝精確的 `v0.3.0-alpha.5` 二進位檔或容器標籤、
 驗證預備設定及保留回退路徑，見[升級與移除](/zh-TW/start/upgrade/)。
 
 ## 🐛 回報問題

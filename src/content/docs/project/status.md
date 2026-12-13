@@ -1,17 +1,17 @@
 ---
 title: Project status
 h1_emoji: '📌'
-description: What the v0.3.0-alpha.3 preview supports, what it refuses by design, which limitations remain, and how to prepare for an upgrade.
+description: What the v0.3.0-alpha.5 preview supports, what it refuses by design, which limitations remain, and how to prepare for an upgrade.
 ---
 
 This page identifies the behavior and known limitations of
-**v0.3.0-alpha.3**, the third preview of the 0.3 line. Read it before using the
+**v0.3.0-alpha.5**, the fifth preview of the 0.3 line. Read it before using the
 preview outside a development or staging deployment.
 
-## 📌 The 0.3.0-alpha.3 preview
+## 📌 The 0.3.0-alpha.5 preview
 
-`v0.3.0-alpha.3` is a prerelease. The latest stable release remains
-**v0.2.4**, and `latest` installation and container tags continue to follow
+`v0.3.0-alpha.5` is a prerelease. The latest stable release remains
+**v0.2.5**, and `latest` installation and container tags continue to follow
 stable releases. The [changelog](https://github.com/dorianverlaine/pingclair/blob/main/CHANGELOG.md)
 records the complete changes and upgrade notes.
 
@@ -40,21 +40,32 @@ The 0.3 preview series adds:
   DuckDNS, RFC 2136 with TSIG, and external hook scripts (`alpha.3`); and
 - the HTTP/1.1 `Connection`-header hardening described in
   [GHSA-689v-hjff-432m](https://github.com/dorianverlaine/pingclair/security/advisories/GHSA-689v-hjff-432m)
-  (`alpha.3`).
+  (`alpha.3`);
+- request-path security hardening across forwarded IPv4-mapped client
+  addresses, `CF-Connecting-IP` rebuilding, fixed Prometheus `method` labels,
+  `jwt { from_header … }` access-log redaction, FastCGI encoded-separator
+  refusal, `101` hop-by-hop filtering, and `try_files` / `file_server { hide … }`
+  path normalization (`alpha.4`);
+- template-formatted access logs (`format transform`) and the bounded
+  route-scoped `trace` request/response inspector (`alpha.5`);
+- outbound HAProxy PROXY protocol v1 and v2 headers on Layer 4 `proxy` routes
+  and `reverse_proxy` HTTP transports (`alpha.5`); and
+- bounded streaming response-body replacement (`replace` and `replace_status`)
+  fused ahead of compression across HTTP/1.1, HTTP/2, and HTTP/3 (`alpha.5`).
 
 ## ✅ What the preview supports
 
 | Area | Support |
 | --- | --- |
-| HTTP | HTTP/1.1, HTTP/2, and HTTP/3 from one configuration. |
+| HTTP | HTTP/1.1, HTTP/2, and HTTP/3 from one configuration, including streaming `replace` and `replace_status`. |
 | TLS | Public ACME certificates, a persistent internal authority, manual certificate files, and TLS passthrough on Layer 4 listeners; certificate storage is initialized only when a listener terminates TLS. |
 | Static files | Compression, ranges, conditional requests, precompressed files, and Markdown negotiation. |
-| Reverse proxy | Multiple upstreams, load-balancing policies, health checks, retries, circuit breakers, bounded overload queues, and `trusted_proxies cloudflare`. |
+| Reverse proxy | Multiple upstreams, load-balancing policies, health checks, retries, circuit breakers, bounded overload queues, outbound `proxy_protocol` v1/v2, and `trusted_proxies cloudflare`. |
 | FastCGI | `php_fastcgi` on HTTP/1.1, HTTP/2, and HTTP/3. |
-| Layer 4 | TCP routing by TLS SNI, ALPN, or source address; static and dynamic DNS upstreams; bounded admission and relay; logs and metrics. |
-| Observability | Structured access logs, process logs, and Prometheus metrics for HTTP and Layer 4. |
+| Layer 4 | TCP routing by TLS SNI, ALPN, or source address; static and dynamic DNS upstreams; outbound `proxy_protocol` v1/v2; bounded admission and relay; logs and metrics. |
+| Observability | Structured JSON and `format transform` access logs, route-scoped `trace` logs, process logs, and Prometheus metrics for HTTP and Layer 4. |
 | Administration | Admin API reads, configuration loading, reload, and synchronous `pc service reload`. |
-| Configuration | Caddyfile structure, with `maxmind_geolocation`, `geoip2`/`geoip2_vars`, IDN normalization, `{ allow_empty }` opt-in for idle configs, and nginx names where Caddy has no equivalent. |
+| Configuration | Caddyfile structure, with `jwt`, `maxmind_geolocation`, `geoip2`/`geoip2_vars`, IDN normalization, `{ allow_empty }` opt-in for idle configs, and nginx names where Caddy has no equivalent. |
 
 ## 🛡️ Names the server refuses by design
 
@@ -85,16 +96,16 @@ Layer 4 listeners support TCP only. Current limits include:
 
 - no UDP;
 - no TLS termination;
-- no PROXY protocol on ingress or toward an upstream;
+- no inbound PROXY protocol on Layer 4 listeners (outbound PROXY protocol v1 and v2 toward upstreams is supported);
 - no wildcard SNI matcher in `layer4`;
 - one listener address per block;
 - one static or dynamic upstream per route;
 - one `proxy` handler per route; and
 - no active health checks or weighted balancing.
 
-HTTP PROXY protocol support and the remaining caddy-l4 proxy syntax are tracked
-in [#345](https://github.com/dorianverlaine/pingclair/issues/345) and
-[#346](https://github.com/dorianverlaine/pingclair/issues/346).
+Remaining caddy-l4 capabilities (UDP, upstream pools, active health checks, and
+inbound Layer 4 PROXY protocol) are tracked in
+[#347](https://github.com/dorianverlaine/pingclair/issues/347).
 
 ## ⚠️ Other known limitations
 
@@ -118,7 +129,7 @@ in [#345](https://github.com/dorianverlaine/pingclair/issues/345) and
 
 The default installer keeps selecting the latest stable release. Follow
 [Upgrading and removing](/start/upgrade/) to install the exact
-`v0.3.0-alpha.3` binary or container tag, validate a staged configuration, and
+`v0.3.0-alpha.5` binary or container tag, validate a staged configuration, and
 retain a rollback path.
 
 ## 🐛 Reporting a defect

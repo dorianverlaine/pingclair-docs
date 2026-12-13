@@ -6,7 +6,7 @@ sidebar:
 description: 安裝 v0.3 alpha 預覽版、保留穩定通道、驗證既有設定、保存憑證儲存區，並規劃回退。
 ---
 
-**v0.3.0-alpha.3** 是 0.3 系列的預覽版。最新穩定版仍是 **v0.2.4**；預設安裝器
+**v0.3.0-alpha.5** 是 0.3 系列的預覽版。最新穩定版仍是 **v0.2.5**；預設安裝器
 與 `latest` 容器標籤繼續跟隨穩定版。
 
 替換二進位檔之前，請閱讀完整的
@@ -21,7 +21,10 @@ description: 安裝 v0.3 alpha 預覽版、保留穩定通道、驗證既有設�
 | 受信任代理與 GeoIP | `trusted_proxies cloudflare` 會動態抓取 Cloudflare IP 清單；`maxmind_geolocation`、`geoip2` 與 `geoip2_vars` 內建離線 `.mmdb` 比對與查詢變數，不需要第三方 Go 外掛。 |
 | IDN 與外掛診斷 | 有效的國際化網域名稱會正規化為小寫 ASCII A-label；`adapt --report` 可盤點尚未實作的第三方 Caddy 模組，`list-modules` 也會附上 `caddy_module` 對照名稱。 |
 | 延後初始化憑證儲存區 | 沒有任何監聽器終止 TLS 的部署，啟動時不會開啟 `PINGCLAIR_TLS_STORE`、建立 ACME 管理員或啟動背景續期。 |
-| 服務重載與 DNS-01 | `pc service reload` 改由 `/run/pingclair/control.sock` 同步執行 `pingclair service apply-reload`；`tls { dns cloudflare … }` 不再需要額外寫 `auto`。 |
+| 服務重載與 DNS-01 | `pc service reload` 改由 `/run/pingclair/control.sock` 同步執行 `pingclair service apply-reload`；`tls { dns <provider> … }` 支援 Cloudflare、AliDNS、DNSPod、Route 53、DigitalOcean、Hetzner、deSEC、DuckDNS、RFC 2136 與 `exec`，不再需要額外寫 `auto`。 |
+| 驗證與可觀測性 | 內建 `jwt` 可在行程內驗證 HMAC／RSA／EC／EdDSA token；`format transform` 輸出經遮罩的範本存取記錄；`trace` 記錄有界的請求／回應前綴。 |
+| 出站 PROXY protocol | `layer4` `proxy` 路由與 `reverse_proxy { transport http { proxy_protocol v1\|v2 } }` 會在 TLS ClientHello 或 HTTP 位元組前送出 HAProxy PROXY v1 或 v2 標頭。 |
+| 串流回應替換 | `replace` 與 `replace_status` 會在 HTTP/1.1、HTTP/2 與 HTTP/3 的壓縮之前改寫有界純文字串流；若排列在 `encode` 之前會在載入時被拒絕。 |
 | Linux 發行版執行環境 | 預先建置的 Linux 壓縮檔在 Ubuntu 24.04 上動態連結（需 `glibc` 2.39+ 與 GNU C++ 執行期函式庫）。較舊主機與極簡容器請改用容器映像檔或從原始碼編譯。 |
 | Layer 4 | 全域 `layer4` 區塊新增依 TLS SNI、ALPN 與來源位址路由原始 TCP，並支援靜態或動態 DNS 上游。既有 HTTP 設定不需要加入 Layer 4。 |
 | Caddyfile 驗證 | 網站位址與 TLS 位置更貼近目前的 Caddyfile 規則。把明文放在 HTTPS 連接埠，或 scheme 與連接埠組合不一致的設定，會在載入時被拒絕。 |
@@ -43,7 +46,7 @@ SHA-256 驗證選取的封存檔：
 curl -fsSL https://releases.pingclair.com/pingclair/install.sh | sudo bash -s -- --prerelease
 ```
 
-目前頻道指定 `v0.3.0-alpha.3`。安裝器會保留既有設定與 TLS store。
+目前頻道指定 `v0.3.0-alpha.5`。安裝器會保留既有設定與 TLS store。
 [安裝](/zh-TW/start/install/#-install-the-preview)說明共用的安裝器行為。無法連到
 R2 時，安裝器會改用 GitHub 上最新的預先發行版，並驗證其校驗和檔案。
 
@@ -52,7 +55,7 @@ R2 時，安裝器會改用 GitHub 上最新的預先發行版，並驗證其校
 ```yaml
 services:
   pingclair:
-    image: ghcr.io/dorianverlaine/pingclair:v0.3.0-alpha.3
+    image: ghcr.io/dorianverlaine/pingclair:v0.3.0-alpha.5
 ```
 
 ```bash
@@ -71,7 +74,7 @@ docker compose logs pingclair
 安裝器會保留 `/etc/Pingclair/Pingclairfile`、`/var/lib/pingclair/.local/share/pingclair`
 下的憑證儲存區與網站檔案。設定了 `storage file_system` 時，該路徑優先於預設儲存區。
 
-保留穩定版 `v0.2.4` 二進位檔與對應設定。預覽版設定可能使用穩定版無法載入的指令。
+保留穩定版 `v0.2.5` 二進位檔與對應設定。預覽版設定可能使用穩定版無法載入的指令。
 
 ## 🛡️ 切換前檢查
 
