@@ -152,6 +152,25 @@ http://:8080 {
 
 `dial_timeout` 不是 `reverse_proxy` 的選項；寫在那裡的話，`validate` 會以 `Unknown directive 'reverse_proxy: dial_timeout'` 拒絕這個檔案。`transport http` 接受 `dial_timeout` 與 `connect_timeout`。
 
+## 🪪 出站 PROXY 協定
+
+若 TLS 後端要求在 TLS 交握之前先讀取 HAProxy PROXY 協定來取得用戶端位址（例如 Stalwart Mail Server 的 HTTPS 監聽連接埠），請在 `transport http` 中加上 `proxy_protocol v1` 或 `proxy_protocol v2`：
+
+```caddyfile
+mail.example.com {
+    reverse_proxy https://127.0.0.1:10443 {
+        transport http {
+            proxy_protocol v2
+            tls_server_name mail.example.com
+        }
+    }
+}
+```
+
+Pingclair 會在連上後端後立刻寫入 v2 二進位或 v1 文字標頭，接著才進行 TLS 交握（`tls_server_name`）並傳送 HTTP 請求。HTTP/1.1、HTTP/2 與 HTTP/3 下游流量皆透過相同的連接器處理，且輸送層的 PROXY 前置標頭不會計入 HTTP 回應位元組指標。
+
+由於每個 PROXY 標頭都綁定在發起該次連線的下游客戶端上，設定 `proxy_protocol` 時會停用該路由的上游連線池複用，以免不同客戶端共用到前一個客戶端的連線身分。缺少引數、附帶區塊、重複宣告或不支援的版本均會在載入設定時直接拒絕。
+
 ## 🔁 以主機名稱指定上游
 
 上游可以是主機名稱，而不是位址。容器重啟後換了 IP 位址時，需要的就是這個：
