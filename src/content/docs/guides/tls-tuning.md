@@ -141,6 +141,18 @@ server creates a new authority, and every client must trust the new root
 again (`pingclair trust`). A global `storage file_system <path>` option can also
 name the store in the configuration.
 
+📌 **Next release:** public ACME certificates use the same three-file layout as
+`tls internal` leaves, under
+`certificates/<issuer_key>/<site>/<site>.{crt,key,json}` (for example
+`certificates/acme-v02.api.letsencrypt.org-directory/example.com/example.com.{crt,key,json}`
+or `acme-staging-v02.api.letsencrypt.org-directory`). Dots are preserved so
+`example.com` and `example_com` map to distinct directories, and `<site>.json`
+contains only `sans` and `issuer_data` (`url`, `ca`, `account`, and optional
+`renewal_info`) with no private key. Legacy flat `<site_underscored>.json`
+bundles in the store root are migrated automatically on startup and renamed to
+`<name>.json.migrated` rather than deleted; unrelated JSON files such as
+`acme-challenges.json` and `autosave.json` are left untouched.
+
 If the service refuses to start afterwards with
 `Internal CA I/O error: Permission denied`, the store's files are not writable by
 the service account; `sudo chown -R pingclair:pingclair /var/lib/pingclair/.local/share/pingclair`
