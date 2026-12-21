@@ -1637,6 +1637,7 @@ Caddy nests under `servers { … }` are accepted there.
 | `admin` | `admin [<address> [<token>]] [{ origins …; enforce_origin }] \| off` | Enables the Admin API; the default address is `127.0.0.1:2019`. With a token, requests must send `Authorization: Bearer <token>`; without one, only loopback clients are admitted. Without this option, there is no Admin API ([Admin API](/reference/admin-api/)). |
 | `allow_empty` | `allow_empty` | Permits an idle configuration with no HTTP site, `layer4` listener, or Admin API; without it, validation and startup refuse empty files. |
 | `auto_https` | `auto_https on \| off \| disable_redirects \| ignore_loaded_certs` | Controls automatic HTTPS and the port 80 redirect. `disable_redirects` leaves the automatic HTTP port unbound. `disable_certs` is refused by name. |
+| `cert_export_dir` | `cert_export_dir <path>` | Optional directory that receives atomic copies at `<path>/<domain>/fullchain.pem` (`0644`) and `privkey.pem` (`0600`). Off by default; refuses paths overlapping `storage`. |
 | `default_bind` | `default_bind <host>` | The `bind` host for every site that names none and whose `listen` entries name no address. One address only. |
 | `dns_refresh` | `dns_refresh <duration> \| off` | Interval for resolving hostname upstreams again. The default is `30s`. `off` keeps the addresses resolved at startup. A bare number is refused. |
 | `email` | `email <address>` | ACME account email. |

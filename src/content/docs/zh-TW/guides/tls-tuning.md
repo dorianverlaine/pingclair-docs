@@ -123,6 +123,26 @@ sudo systemctl start pingclair
 
 如果之後服務以 `Internal CA I/O error: Permission denied` 拒絕啟動，代表服務帳號無法寫入儲存區的檔案；執行 `sudo chown -R pingclair:pingclair /var/lib/pingclair/.local/share/pingclair` 即可修正，網站也會恢復回應。
 
+## 📤 為其他常駐程式匯出固定路徑的 PEM 憑證組
+
+全域的 `cert_export_dir <path>` 選項會在每張受管理憑證寫入、續期或於啟動時載入後，額外產生一組固定路徑的純 PEM 檔案：
+
+```caddyfile
+{
+    cert_export_dir /etc/pingclair/exported-certs
+}
+```
+
+每張憑證會依照儲存區既有的網域名稱正規化規則，寫入 `<path>/<safe_domain>/`（例如 `*.example.com` 會寫入 `wildcard_.example.com`）：
+
+- `fullchain.pem` 包含葉節點憑證與中繼憑證，權限為 `0644`。
+- `privkey.pem` 包含對應的私鑰，權限為 `0600`。
+- 兩個檔案皆為一般檔案複本而非符號連結，容器只需掛載匯出目錄即可讀取，不必一併掛載 TLS 儲存區。
+- 更新時會先寫入同目錄的暫存檔、同步資料並設定目標權限，再原子性地重新命名覆蓋。內容與權限未變更的檔案會保留原本的 inode 與修改時間。
+- 憑證從儲存區移除時，對應的 `<path>/<safe_domain>/` 目錄也會一併刪除。
+
+這個選項預設關閉，因為啟用後會在磁碟上額外保留一份所有受管理私鑰的複本。Pingclair 會拒絕空白路徑、符號連結，或與 `storage file_system`（及其 `certificates`、`pki`、`acme` 子目錄）重疊的設定。若其他常駐程式需要在憑證續期後重新載入，請搭配 `systemd.path` unit 監看該目錄。
+
 ## 🚫 無法調整的部分
 
 下列 Caddy TLS 選項尚未支援，載入時會被明確拒絕：
