@@ -1458,10 +1458,31 @@ hostname receives a certificate from Let's Encrypt automatically.
 | `tls <email>` | Sets the ACME account email and keeps automatic issuance. |
 | `tls { auto }` | Obtains a public certificate over ACME and renews it, which is also the default for a public name (including `tls { dns … }` and blocks that only tune options like `http3 off`). |
 
-The block also accepts `acme_email` (or `email`), `http3`, `default_sni`,
-`client_auth`, `renewal_window_ratio`, and the DNS-01 options (`dns`,
-`resolvers`, `dns_ttl`, `propagation_delay`, `propagation_timeout`,
-`dns_challenge_override_domain`).
+The block also accepts `acme_email` (or `email`), `ca`, `ca_root`,
+`preferred_chains`, `http3`, `default_sni`, `client_auth`,
+`renewal_window_ratio`, and the DNS-01 options (`dns`, `resolvers`, `dns_ttl`,
+`propagation_delay`, `propagation_timeout`, `dns_challenge_override_domain`).
+
+`ca <directory_url>` overrides the global `acme_ca` directory URL for this site,
+and `ca_root <pem_file>` (repeatable) overrides the global `acme_ca_root`
+bundle with custom PEM trust anchors that replace the default WebPKI roots when
+connecting to the ACME server. `preferred_chains` overrides the global chain
+preference for this site. Setting `ca`, `ca_root`, or `preferred_chains`
+without `cert`/`key` or `internal` keeps automatic ACME issuance enabled.
+
+ACME accounts and issued certificates are stored per directory URL under
+`<store>/acme/<issuer_key>/account.json` (mode `0600`) and
+`<store>/certificates/<issuer_key>/<site>/`, so switching to staging or a
+private CA does not reuse another authority's account. Existing Let's Encrypt
+accounts at `<store>/acme/account.json` and `<store>/acme/account.staging.json`
+remain readable as legacy fallbacks for their matching built-in directories.
+
+When an ACME server offers alternate certificate chains via RFC 8555
+`Link: <...>; rel="alternate"` headers, Pingclair downloads same-origin HTTPS
+alternates and selects the first matching chain according to `preferred_chains`
+(`smallest` by PEM byte length, `any_common_name`, or `root_common_name`). When
+no offered chain matches, Pingclair logs a warning and uses the authority's
+default chain.
 
 Every address of a site has a certificate: `tls internal` issues one leaf per
 name, and a `tls <cert> <key>` pair answers for each of the site's names. A
@@ -1500,9 +1521,13 @@ Refusals:
   [DNS-01 providers](https://github.com/dorianverlaine/pingclair/blob/main/docs/dns01-providers.md)
   for credentials and limits. An unknown provider name is refused by name.
 - `protocols`, `ciphers`, `curves`, `alpn`, `on_demand`, `key_type`, `issuer`,
-  and the other Caddy options not listed above are refused by name.
-- `tls internal` cannot be combined with `auto`, an ACME email, DNS-01 options,
-  or certificate files.
+  and the other Caddy options not listed above are refused by name. On-demand
+  issuance is a non-goal: certificate names are fixed when configuration loads,
+  and client handshakes never trigger issuance for unconfigured hostnames.
+- `acme_ca` and `tls { ca }` require an HTTPS URL with no embedded userinfo
+  credentials.
+- `tls internal` cannot be combined with `auto`, an ACME email, `ca`, `ca_root`,
+  `preferred_chains`, DNS-01 options, or certificate files.
 - A TLS site with no usable certificate source (including `tls.auto` under
   global `auto_https off`, or `tls.auto` without a valid public DNS hostname) is
   refused.
@@ -1629,7 +1654,10 @@ Caddy nests under `servers { … }` are accepted there.
 
 | Option | Syntax | Notes |
 | --- | --- | --- |
+| `acme_ca` | `acme_ca <directory_url>` | Default HTTPS ACME directory URL (defaults to Let's Encrypt production). Accounts and certificates are isolated per directory URL. |
+| `acme_ca_root` | `acme_ca_root <pem_file>` | PEM bundle of root certificates that replaces the default WebPKI trust store when connecting to the ACME server. |
 | `acme_dns` | `acme_dns <provider> …` | Global DNS-01 credentials; the same providers as a site `tls { dns … }` block ([DNS-01 providers](https://github.com/dorianverlaine/pingclair/blob/main/docs/dns01-providers.md)). |
+| `preferred_chains` | `preferred_chains smallest \| { root_common_name <names...> \| any_common_name <names...> }` | Selects a preferred alternate chain when the ACME server returns `Link: <...>; rel="alternate"` headers; falls back to the default chain when none matches. |
 | `client_ip_headers` | `client_ip_headers <field> ...` | Ordered client-identity sources, also supported inside `servers`; only trusted peers may supply them. |
 | `default_sni` | `default_sni <name>` | Certificate name for a client without SNI, including HTTP/3; an explicit unknown name is still refused. |
 | `ocsp_stapling` | `ocsp_stapling off` | Accepted because this build does not staple OCSP. Bare and `on` forms are refused. |
@@ -1686,15 +1714,12 @@ one warning line per failed refresh.
 ```
 
 A few of Caddy's global options are refused by name rather than accepted and
-ignored: `acme_ca` and `acme_ca_root` (a custom ACME directory and the CA that
-signs its responses), `on_demand_tls` (issuance driven by a client handshake),
-`filesystem` (named file systems; the local one is the only one registered)
-and `preferred_chains` (choosing which issuer chain to prefer — the ACME client
-takes the one the authority returns first). Each refusal names the option;
-`preferred_chains` is the one whose refusal arrives at `validate` rather than
-`adapt`, because the document itself converts and only the provisioning step
-cannot honour it. `servers { timeouts { … } }` is refused as well: the spelling
-for the same limits here is the site-level [`limits`](#limits) block.
+ignored: `on_demand_tls` (issuance driven by a client handshake, which is an
+explicit non-goal because certificate names are fixed at configuration load
+time) and `filesystem` (named file systems; the local one is the only one
+registered). Each refusal names the option. `servers { timeouts { … } }` is
+refused as well: the spelling for the same limits here is the site-level
+[`limits`](#limits) block.
 
 **Changed in 0.2.0:**
 

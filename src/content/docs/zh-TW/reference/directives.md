@@ -1063,7 +1063,13 @@ Context:  site block
 | `tls <email>` | 設定 ACME 帳號的電子郵件，並保留自動簽發。 |
 | `tls { auto }` | 透過 ACME 取得公開憑證並續期，這也是公開名稱的預設行為（包含 `tls { dns … }`，以及只調整 `http3 off` 等選項的區塊）。 |
 
-區塊也接受 `acme_email`（或 `email`）、`http3`、`default_sni`、`client_auth`、`renewal_window_ratio`，以及 DNS-01 選項（`dns`、`resolvers`、`dns_ttl`、`propagation_delay`、`propagation_timeout`、`dns_challenge_override_domain`）。
+區塊也接受 `acme_email`（或 `email`）、`ca`、`ca_root`、`preferred_chains`、`http3`、`default_sni`、`client_auth`、`renewal_window_ratio`，以及 DNS-01 選項（`dns`、`resolvers`、`dns_ttl`、`propagation_delay`、`propagation_timeout`、`dns_challenge_override_domain`）。
+
+`ca <directory_url>` 會為此網站覆寫全域 `acme_ca` 目錄 URL；`ca_root <pem_file>`（可重複指定）會以自訂 PEM 信任根覆寫全域 `acme_ca_root`，在連線至 ACME 伺服器時取代預設的 WebPKI 根憑證庫。`preferred_chains` 會覆寫此網站的全域憑證鏈偏好。未設定 `cert`/`key` 或 `internal` 時，指定 `ca`、`ca_root` 或 `preferred_chains` 會自動保持 ACME 簽發啟用。
+
+ACME 帳號與已簽發憑證會依目錄 URL 分開存放於 `<store>/acme/<issuer_key>/account.json`（權限 `0600`）與 `<store>/certificates/<issuer_key>/<site>/`，因此切換至 staging 或私有 CA 時不會重複使用另一個授權單位的帳號。既有的 `<store>/acme/account.json` 與 `<store>/acme/account.staging.json` 仍可作為對應內建 Let's Encrypt 目錄的舊版讀取後備。
+
+當 ACME 伺服器透過 RFC 8555 `Link: <...>; rel="alternate"` 標頭提供備選憑證鏈時，Pingclair 會下載同來源的 HTTPS 備選鏈，並依 `preferred_chains`（依 PEM 位元組長度取最小值的 `smallest`、`any_common_name` 或 `root_common_name`）選擇第一條符合的鏈。若沒有任何提供的憑證鏈符合條件，Pingclair 會記錄警告並使用授權單位的預設鏈。
 
 網站的每個位址都有憑證：`tls internal` 為每個名稱簽發一張葉憑證，`tls <cert> <key>` 這一對則為網站的每個名稱回應。`*.example.com` 網站會申請一張萬用字元憑證，它恰好涵蓋一層標籤。網站位址、`default_sni` 與 `dns_challenge_override_domain` 中的有效 Unicode 網域名稱與 `*.` 萬用字元會在載入時正規化為小寫 ASCII A-label（`xn--...`）並移除單一尾端根點；重複尾點、空標籤與格式錯誤的 IDNA 標籤會在驗證時被拒絕。
 
@@ -1077,8 +1083,9 @@ Context:  site block
 
 - 裸的 `tls`——沒有參數也沒有區塊——會被拒絕，Caddy 也拒絕它：它什麼都沒有指名，而帶主機名稱的站台位址本來就會自動取得 HTTPS。請寫 `tls internal`、`tls <cert> <key>`、`tls <email>` 或 `tls { … }` 區塊。
 - `dns` 接受 `cloudflare`、`alidns`、`dnspod`、`route53`、`digitalocean`、`hetzner`、`desec`、`duckdns`、`rfc2136` 與 `exec`。每個供應商有自己的位置參數或區塊設定；憑證與限制見 [DNS-01 供應商](https://github.com/dorianverlaine/pingclair/blob/main/docs/dns01-providers.md)。未知的供應商名稱會以名稱拒絕。
-- `protocols`、`ciphers`、`curves`、`alpn`、`on_demand`、`key_type`、`issuer`，以及上面沒有列出的其他 Caddy 選項，都會被指名拒絕。
-- `tls internal` 不能與 `auto`、ACME 電子郵件、DNS-01 選項或憑證檔一起使用。
+- `protocols`、`ciphers`、`curves`、`alpn`、`on_demand`、`key_type`、`issuer`，以及上面沒有列出的其他 Caddy 選項，都會被指名拒絕。隨需（on-demand）簽發並非本專案目標：憑證名稱在載入設定時即固定，用戶端握手不會為未設定的主機名稱觸發簽發。
+- `acme_ca` 與 `tls { ca }` 必須使用 HTTPS URL，且不得內嵌 userinfo 憑證資訊。
+- `tls internal` 不能與 `auto`、ACME 電子郵件、`ca`、`ca_root`、`preferred_chains`、DNS-01 選項或憑證檔一起使用。
 - 沒有可用憑證來源的 TLS 網站（包含在全域 `auto_https off` 下使用 `tls.auto`，或缺少合法公開 DNS 主機名稱的 `tls.auto`）會被拒絕。
 - 沒有名稱的網站或 `_` 網站上的憑證檔會被拒絕。
 
@@ -1175,7 +1182,10 @@ http://:8080 {
 
 | 選項 | 語法 | 說明 |
 | --- | --- | --- |
+| `acme_ca` | `acme_ca <directory_url>` | 預設 HTTPS ACME 目錄 URL（預設為 Let's Encrypt 正式環境）。帳號與憑證依目錄 URL 隔離。 |
+| `acme_ca_root` | `acme_ca_root <pem_file>` | PEM 根憑證組合檔案，連線至 ACME 伺服器時取代預設的 WebPKI 信任根庫。 |
 | `acme_dns` | `acme_dns <provider> …` | 全域 DNS-01 憑證；供應商與網站的 `tls { dns … }` 區塊相同（[DNS-01 供應商](https://github.com/dorianverlaine/pingclair/blob/main/docs/dns01-providers.md)）。 |
+| `preferred_chains` | `preferred_chains smallest \| { root_common_name <names...> \| any_common_name <names...> }` | 當 ACME 伺服器回傳 `Link: <...>; rel="alternate"` 標頭時選擇偏好的備選憑證鏈；無符合項目時退回預設鏈。 |
 | `client_ip_headers` | `client_ip_headers <field> ...` | 依序查詢的用戶端身分來源，也可放在 `servers`；只有受信任對端可提供。 |
 | `default_sni` | `default_sni <name>` | 沒有 SNI 時選用的憑證名稱，包含 HTTP/3；明確但未知的名稱仍被拒絕。 |
 | `ocsp_stapling` | `ocsp_stapling off` | 本建置不附 OCSP 回應，因此接受 off；裸指令與 on 被拒絕。 |
@@ -1200,7 +1210,7 @@ http://:8080 {
 
 在 `servers` 內，`client_ip_headers <field> ...` 依序列出可以指出用戶端的標頭。沒有它時，用戶端取自 `X-Forwarded-For` 與 `Forwarded`，兩者都沒送時才取 `X-Real-IP`。
 
-有幾個 Caddy 的全域選項會被指名拒絕，而不是接受後忽略：`acme_ca` 與 `acme_ca_root`（自訂 ACME 目錄與簽署其回應的 CA）、`on_demand_tls`（由用戶端握手驅動的簽發）、`filesystem`（具名檔案系統；本建置只註冊本機那一種），以及 `preferred_chains`（偏好的簽發者鏈——這裡的 ACME 用戶端採用憑證頒發機構先回傳的那一條）。每個拒絕都會指名該選項；`preferred_chains` 是唯一在 `validate` 而非 `adapt` 階段被拒絕的，因為文件本身可以轉換，只有佈建步驟無法照辦。`servers { timeouts { … } }` 同樣被拒絕：這裡表達同一組限制的寫法是網站層級的 [`limits`](#limits) 區塊。
+有幾個 Caddy 的全域選項會被指名拒絕，而不是接受後忽略：`on_demand_tls`（由用戶端握手驅動的簽發；因憑證名稱在載入設定時即固定，此功能明確不在目標範圍內）與 `filesystem`（具名檔案系統；本建置只註冊本機那一種）。每個拒絕都會指名該選項。`servers { timeouts { … } }` 同樣被拒絕：這裡表達同一組限制的寫法是網站層級的 [`limits`](#limits) 區塊。
 
 **0.2.0 變更**：
 
