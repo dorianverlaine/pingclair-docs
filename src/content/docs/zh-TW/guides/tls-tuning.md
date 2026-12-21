@@ -111,6 +111,16 @@ sudo systemctl start pingclair
 
 📌 **0.2.0** : 內部憑證授權單位會照 Caddy 的方式存放在 `pki/authorities/local/` 底下。舊的 `internal/` 目錄不會被遷移：伺服器會建立新的憑證授權單位，每個用戶端都必須再次信任新的根憑證（`pingclair trust`）。全域的 `storage file_system <path>` 選項也能在設定中指定儲存區的位置。
 
+📌 **下一版：**公開 ACME 憑證也與 `tls internal` 相同，改用三檔目錄結構，存放在
+`certificates/<issuer_key>/<site>/<site>.{crt,key,json}`（例如
+`certificates/acme-v02.api.letsencrypt.org-directory/example.com/example.com.{crt,key,json}`
+或 `acme-staging-v02.api.letsencrypt.org-directory`）。目錄名稱保留 `.`，因此
+`example.com` 與 `example_com` 不再共用同一個檔案；`<site>.json` 僅包含 `sans`
+與 `issuer_data`（`url`、`ca`、`account` 與選用的 `renewal_info`），不包含私鑰。
+舊版位於儲存區根目錄的 `<site_underscored>.json` 檔案會在啟動時自動驗證、寫入新的三檔目錄，並改名為
+`<name>.json.migrated` 而非直接刪除；無關的 JSON 檔案（例如 `acme-challenges.json`
+與 `autosave.json`）會維持不變。
+
 如果之後服務以 `Internal CA I/O error: Permission denied` 拒絕啟動，代表服務帳號無法寫入儲存區的檔案；執行 `sudo chown -R pingclair:pingclair /var/lib/pingclair/.local/share/pingclair` 即可修正，網站也會恢復回應。
 
 ## 🚫 無法調整的部分
