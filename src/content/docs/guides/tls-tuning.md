@@ -158,6 +158,37 @@ If the service refuses to start afterwards with
 the service account; `sudo chown -R pingclair:pingclair /var/lib/pingclair/.local/share/pingclair`
 restores the required ownership.
 
+## 📤 Publishing stable PEM pairs for other daemons
+
+The global `cert_export_dir <path>` option writes a plain PEM pair for every
+managed certificate when it is stored, renewed, or loaded at startup:
+
+```caddyfile
+{
+    cert_export_dir /etc/pingclair/exported-certs
+}
+```
+
+Each certificate is written under `<path>/<safe_domain>/` using the store's
+domain sanitization rule (for example, `wildcard_.example.com` for
+`*.example.com`):
+
+- `fullchain.pem` holds the leaf certificate followed by its intermediates with
+  mode `0644`.
+- `privkey.pem` holds the matching private key with mode `0600`.
+- Both files are regular-file copies, not symlinks, so containers can bind-mount
+  the export directory without mounting the TLS store.
+- Replacements write to a same-directory temporary file, synchronize it, set
+  the final mode, and rename it into place. Unchanged pairs keep their existing
+  inode and modification time.
+- Removing a certificate from the store deletes `<path>/<safe_domain>/`.
+
+This option is off by default because enabling it places a second copy of every
+managed private key on disk. Pingclair refuses `cert_export_dir` values that
+are empty, point through a symlink, or overlap `storage file_system` (or its
+`certificates`, `pki`, and `acme` directories). Pair the directory with a
+`systemd.path` unit when another daemon needs to reload after renewal.
+
 <span id="-what-cannot-be-tuned"></span>
 
 ## 🚫 Unsupported TLS options

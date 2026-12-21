@@ -68,7 +68,7 @@ To run an unreleased fix, build `main` on the host instead:
 curl -fsSL https://pingclair.com/install.sh | sudo bash -s -- --main
 ```
 
-`--main` clones and compiles the server on the host. It needs Rust 1.99 or newer
+`--main` clones and compiles the server on the host. It needs Rust 1.100 or newer
 and the C toolchain BoringSSL and jemalloc require: `cmake`, `clang`,
 `libclang-dev`, `g++`, and `git`. The script installs those packages itself on
 both `apt` and `dnf` systems. The first build takes several minutes because
@@ -202,7 +202,7 @@ cd pingclair
 cargo build --release
 ```
 
-Requirements: Rust 1.99.0 (the version CI pins), `cmake`, `clang`,
+Requirements: Rust 1.100.1 (the version CI pins), `cmake`, `clang`,
 `libclang-dev`, `g++`, and `git`. BoringSSL is compiled from source as part of
 the build, so the first build takes several minutes.
 

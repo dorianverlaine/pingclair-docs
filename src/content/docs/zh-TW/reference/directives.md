@@ -1183,6 +1183,7 @@ http://:8080 {
 | `admin` | `admin [<address> [<token>]] [{ origins …; enforce_origin }] \| off` | 啟用 Admin API；預設位址為 `127.0.0.1:2019`。有權杖時，請求必須送出 `Authorization: Bearer <token>`；沒有權杖時，只接受迴路用戶端。沒有這個選項就沒有 Admin API（[Admin API](/zh-TW/reference/admin-api/)）。 |
 | `allow_empty` | `allow_empty` | 允許沒有 HTTP 網站、`layer4` 監聽器與 Admin API 的空設定；未設定時，驗證與啟動會拒絕空設定檔。 |
 | `auto_https` | `auto_https on \| off \| disable_redirects \| ignore_loaded_certs` | 控制自動 HTTPS 與 80 連接埠的重新導向。`disable_redirects` 不會綁定自動的 HTTP 連接埠。`disable_certs` 會被指名拒絕。 |
+| `cert_export_dir` | `cert_export_dir <path>` | 選用目錄，會原子性地在 `<path>/<domain>/fullchain.pem`（`0644`）與 `privkey.pem`（`0600`）匯出一般檔案複本。預設關閉，且拒絕與 `storage` 重疊的路徑。 |
 | `default_bind` | `default_bind <host>` | 為沒有寫 `bind`、且 `listen` 沒有指定位址的每個網站提供 `bind` 主機。只能寫一個位址。 |
 | `dns_refresh` | `dns_refresh <duration> \| off` | 重新解析主機名稱上游的間隔。預設為 `30s`。`off` 會保留啟動時解析到的位址。單獨的數字會被拒絕。 |
 | `email` | `email <address>` | ACME 帳號的電子郵件。 |
