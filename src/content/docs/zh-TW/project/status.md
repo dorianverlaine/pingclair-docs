@@ -1,15 +1,15 @@
 ---
 title: 專案狀態
 h1_emoji: '📌'
-description: v0.3.0-alpha.5 預覽版支援的內容、刻意拒絕的設定、已知限制，以及升級前的準備。
+description: v0.3.0-alpha.6 預覽版支援的內容、刻意拒絕的設定、已知限制，以及升級前的準備。
 ---
 
-本頁說明 **v0.3.0-alpha.5** 的行為與已知限制。這是 0.3 系列的第五個預覽版，適用於
+本頁說明 **v0.3.0-alpha.6** 的行為與已知限制。這是 0.3 系列的第六個預覽版，適用於
 開發或預備環境；正式環境請先使用最新穩定版。
 
-## 📌 0.3.0-alpha.5 預覽版
+## 📌 0.3.0-alpha.6 預覽版
 
-`v0.3.0-alpha.5` 是預覽版。最新穩定版仍是 **v0.2.5**；`latest` 安裝與容器標籤
+`v0.3.0-alpha.6` 是預覽版。最新穩定版仍是 **v0.2.5**；`latest` 安裝與容器標籤
 繼續跟隨穩定版。[CHANGELOG](https://github.com/dorianverlaine/pingclair/blob/main/CHANGELOG.md)
 記錄完整變更與升級說明。
 
@@ -28,14 +28,17 @@ description: v0.3.0-alpha.5 預覽版支援的內容、刻意拒絕的設定、�
 - 請求路徑安全性強化：涵蓋轉送 IPv4-mapped 位址正規化、`CF-Connecting-IP` 重建、固定 Prometheus `method` 標籤、`jwt { from_header … }` 存取記錄遮罩、FastCGI 編碼分隔符拒絕、`101` hop-by-hop 標頭過濾，以及 `try_files` 與 `file_server { hide … }` 路徑正規化（`alpha.4`）；
 - 範本化存取記錄（`format transform`）與路由範圍的有界請求／回應檢查器 `trace`（`alpha.5`）；
 - Layer 4 `proxy` 路由與 `reverse_proxy` HTTP 傳輸的出站 HAProxy PROXY protocol v1 與 v2 標頭（`alpha.5`）；以及
-- 與壓縮管線在壓縮前融合的有界串流回應本文替換（`replace` 與 `replace_status`），涵蓋 HTTP/1.1、HTTP/2 與 HTTP/3（`alpha.5`）。
+- 與壓縮管線在壓縮前融合的有界串流回應本文替換（`replace` 與 `replace_status`），涵蓋 HTTP/1.1、HTTP/2 與 HTTP/3（`alpha.5`）；
+- 以簽發者為範圍的公開 ACME 憑證三檔目錄結構（`certificates/<issuer_key>/<site>/<site>.{crt,key,json}`），搭配可重複執行的啟動期遷移（`alpha.6`）；
+- 選用的全域 `cert_export_dir <path>` 原子 PEM 成對匯出（`fullchain.pem` 與 `privkey.pem`）（`alpha.6`）；以及
+- 透過 `acme_ca`、`acme_ca_root`、`preferred_chains` 與網站層級 `tls { ca; ca_root; preferred_chains }` 支援自訂 ACME CA 目錄、信任根憑證與替代憑證鏈選擇（`alpha.6`）。
 
 ## ✅ 預覽版支援範圍
 
 | 領域 | 支援 |
 | --- | --- |
 | HTTP | 以同一份設定提供 HTTP/1.1、HTTP/2 與 HTTP/3，並支援串流 `replace` 與 `replace_status`。 |
-| TLS | 公開 ACME 憑證、持續保存的內部憑證授權單位、手動憑證檔案，以及 Layer 4 監聽器的 TLS 直通；僅在有監聽器終止 TLS 時才初始化憑證儲存區。 |
+| TLS | 公開 ACME 憑證、自訂 ACME CA（含信任根憑證與 `preferred_chains`）、三檔簽發者目錄儲存、選用 `cert_export_dir` PEM 匯出、持續保存的內部憑證授權單位、手動憑證檔案，以及 Layer 4 監聽器的 TLS 直通；僅在有監聽器終止 TLS 時才初始化憑證儲存區。 |
 | 靜態檔案 | 壓縮、range、條件式請求、預先壓縮檔案與 Markdown 協商。 |
 | 反向代理 | 多個上游、負載平衡政策、健康檢查、重試、斷路器、有界過載佇列、出站 `proxy_protocol` v1/v2，以及 `trusted_proxies cloudflare`。 |
 | FastCGI | HTTP/1.1、HTTP/2 與 HTTP/3 上的 `php_fastcgi`。 |
@@ -53,7 +56,7 @@ Pingclairfile 接受[指令參考](/zh-TW/reference/directives/)列出的 Caddyf
 重要邊界：
 
 - 無法載入第三方 Go Caddy 外掛，也不支援原生 Caddy JSON application schema。系統仍會辨識約 40 個常見的第三方模組指令、全域選項與匹配器，並依序回報內建替代寫法、追蹤 issue、程序外方案或明確拒絕原因，不會回報為拼寫錯誤；`pingclair adapt --report` 可一次盤點整份檔案或目錄中的這類項目。
-- 憑證簽發者選擇與自訂 ACME directory 仍限制在指令參考列出的選項。
+- 按需 TLS（`on_demand_tls` 與 `tls { on_demand }`）仍屬刻意拒絕項目；自訂 ACME 目錄、信任根憑證與 `preferred_chains` 則如指令參考所述提供支援。
 - 目前版本不轉送 HTTP request trailers，也不提供零中斷的程序重新啟動。
 - `layer4` 是有界的 TCP 子集，不是完整的 caddy-l4 語法相容性。
 
@@ -93,7 +96,7 @@ Layer 4 監聽器僅支援 TCP。目前限制如下：
 
 ## 🔁 升級至此預覽版
 
-預設安裝器仍會選取最新穩定版。安裝精確的 `v0.3.0-alpha.5` 二進位檔或容器標籤、
+預設安裝器仍會選取最新穩定版。安裝精確的 `v0.3.0-alpha.6` 二進位檔或容器標籤、
 驗證預備設定及保留回退路徑，見[升級與移除](/zh-TW/start/upgrade/)。
 
 ## 🐛 回報問題

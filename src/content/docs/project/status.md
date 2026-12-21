@@ -1,16 +1,16 @@
 ---
 title: Project status
 h1_emoji: '📌'
-description: What the v0.3.0-alpha.5 preview supports, what it refuses by design, which limitations remain, and how to prepare for an upgrade.
+description: What the v0.3.0-alpha.6 preview supports, what it refuses by design, which limitations remain, and how to prepare for an upgrade.
 ---
 
 This page identifies the behavior and known limitations of
-**v0.3.0-alpha.5**, the fifth preview of the 0.3 line. Read it before using the
+**v0.3.0-alpha.6**, the sixth preview of the 0.3 line. Read it before using the
 preview outside a development or staging deployment.
 
-## 📌 The 0.3.0-alpha.5 preview
+## 📌 The 0.3.0-alpha.6 preview
 
-`v0.3.0-alpha.5` is a prerelease. The latest stable release remains
+`v0.3.0-alpha.6` is a prerelease. The latest stable release remains
 **v0.2.5**, and `latest` installation and container tags continue to follow
 stable releases. The [changelog](https://github.com/dorianverlaine/pingclair/blob/main/CHANGELOG.md)
 records the complete changes and upgrade notes.
@@ -51,14 +51,22 @@ The 0.3 preview series adds:
 - outbound HAProxy PROXY protocol v1 and v2 headers on Layer 4 `proxy` routes
   and `reverse_proxy` HTTP transports (`alpha.5`); and
 - bounded streaming response-body replacement (`replace` and `replace_status`)
-  fused ahead of compression across HTTP/1.1, HTTP/2, and HTTP/3 (`alpha.5`).
+  fused ahead of compression across HTTP/1.1, HTTP/2, and HTTP/3 (`alpha.5`);
+- issuer-scoped three-file public ACME certificate layout
+  (`certificates/<issuer_key>/<site>/<site>.{crt,key,json}`) with idempotent
+  startup migration (`alpha.6`);
+- optional global `cert_export_dir <path>` atomic PEM pair export
+  (`fullchain.pem` and `privkey.pem`) (`alpha.6`); and
+- custom ACME CA directories, trust roots, and alternate chain selection via
+  `acme_ca`, `acme_ca_root`, `preferred_chains`, and per-site
+  `tls { ca; ca_root; preferred_chains }` (`alpha.6`).
 
 ## ✅ What the preview supports
 
 | Area | Support |
 | --- | --- |
 | HTTP | HTTP/1.1, HTTP/2, and HTTP/3 from one configuration, including streaming `replace` and `replace_status`. |
-| TLS | Public ACME certificates, a persistent internal authority, manual certificate files, and TLS passthrough on Layer 4 listeners; certificate storage is initialized only when a listener terminates TLS. |
+| TLS | Public ACME certificates, custom ACME CAs with trust roots and `preferred_chains`, three-file issuer-scoped storage, optional `cert_export_dir` PEM export, a persistent internal authority, manual certificate files, and TLS passthrough on Layer 4 listeners; certificate storage is initialized only when a listener terminates TLS. |
 | Static files | Compression, ranges, conditional requests, precompressed files, and Markdown negotiation. |
 | Reverse proxy | Multiple upstreams, load-balancing policies, health checks, retries, circuit breakers, bounded overload queues, outbound `proxy_protocol` v1/v2, and `trusted_proxies cloudflare`. |
 | FastCGI | `php_fastcgi` on HTTP/1.1, HTTP/2, and HTTP/3. |
@@ -83,8 +91,9 @@ Important boundaries:
   pattern, or refusal reason instead of an unknown-directive error;
   `pingclair adapt --report` lists every matching directive across a file or
   directory in one pass.
-- Certificate issuer selection and custom ACME directories remain limited to
-  the options listed in the directive reference.
+- On-demand TLS (`on_demand_tls` and `tls { on_demand }`) remains refused by
+  design. Custom ACME directories, trust roots, and `preferred_chains` are
+  supported as listed in the directive reference.
 - The current release does not forward HTTP request trailers or provide a
   zero-drop process restart.
 - The Layer 4 block is a bounded TCP subset. It is not full caddy-l4 syntax
@@ -129,7 +138,7 @@ inbound Layer 4 PROXY protocol) are tracked in
 
 The default installer keeps selecting the latest stable release. Follow
 [Upgrading and removing](/start/upgrade/) to install the exact
-`v0.3.0-alpha.5` binary or container tag, validate a staged configuration, and
+`v0.3.0-alpha.6` binary or container tag, validate a staged configuration, and
 retain a rollback path.
 
 ## 🐛 Reporting a defect

@@ -6,7 +6,7 @@ sidebar:
 description: Install the v0.3 alpha preview without replacing the stable channel, validate an existing configuration, preserve the certificate store, and plan rollback.
 ---
 
-Version **v0.3.0-alpha.5** is a preview of the 0.3 line. The latest stable
+Version **v0.3.0-alpha.6** is a preview of the 0.3 line. The latest stable
 release remains **v0.2.5**, and the default installer and `latest` container
 tag continue to follow stable releases.
 
@@ -28,6 +28,8 @@ binary can load.
 | Authentication & observability | Native `jwt` verifies HMAC/RSA/EC/EdDSA tokens in-process, `format transform` writes redacted template access logs, and `trace` logs bounded request/response prefixes. |
 | Outbound PROXY protocol | `layer4` `proxy` routes and `reverse_proxy { transport http { proxy_protocol v1\|v2 } }` emit HAProxy PROXY v1 or v2 headers before TLS ClientHello or HTTP bytes. |
 | Streaming body replacement | `replace` and `replace_status` rewrite bounded plaintext streams ahead of compression across HTTP/1.1, HTTP/2, and HTTP/3; handlers configured before `encode` are refused at load time. |
+| TLS storage & PEM export | Public ACME certificates automatically migrate at startup into `certificates/<issuer_key>/<site>/<site>.{crt,key,json}` (keeping `.json.migrated` backups), and optional `cert_export_dir <path>` writes plain `fullchain.pem`/`privkey.pem` copies. |
+| Custom ACME CAs & toolchain | Global `acme_ca`, `acme_ca_root`, and `preferred_chains` plus per-site `tls { ca; ca_root; preferred_chains }` support private and custom ACME directories; building from source now requires Rust `1.100+`. |
 | Linux tarball requirements | Release tarballs are dynamically linked on Ubuntu 24.04 (`glibc` 2.39+ and GNU C++ runtime). Older hosts and minimal containers should use the container image or build from source. |
 | Layer 4 | A global `layer4` block adds raw TCP routing by TLS SNI, ALPN, and source address, with static or dynamic DNS upstreams. Existing HTTP configurations do not need a Layer 4 block. |
 | Caddyfile validation | Site addresses and TLS placement follow the current Caddyfile rules more closely. A configuration that places plaintext on the HTTPS port, or combines a scheme and port inconsistently, is refused at load. |
@@ -50,7 +52,7 @@ It verifies the selected archive against the SHA-256 in that channel:
 curl -fsSL https://releases.pingclair.com/pingclair/install.sh | sudo bash -s -- --prerelease
 ```
 
-The current channel names `v0.3.0-alpha.5`. The installer preserves the existing
+The current channel names `v0.3.0-alpha.6`. The installer preserves the existing
 configuration and TLS store. [Install](/start/install/#-install-the-preview)
 describes the shared installer behavior. If R2 is unavailable, the installer
 falls back to the newest GitHub prerelease and verifies its checksum file.
@@ -60,7 +62,7 @@ For containers, pin the exact prerelease tag:
 ```yaml
 services:
   pingclair:
-    image: ghcr.io/dorianverlaine/pingclair:v0.3.0-alpha.5
+    image: ghcr.io/dorianverlaine/pingclair:v0.3.0-alpha.6
 ```
 
 ```bash
