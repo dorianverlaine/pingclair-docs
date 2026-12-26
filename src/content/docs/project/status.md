@@ -123,8 +123,6 @@ inbound Layer 4 PROXY protocol) are tracked in
   ([#296](https://github.com/dorianverlaine/pingclair/issues/296)).
 - An undeclared HTTP/1 request trailer is discarded, which can lose an
   `aws-chunked` checksum ([#257](https://github.com/dorianverlaine/pingclair/issues/257)).
-- The response cache does not store or serve HTTP/3 responses
-  ([#297](https://github.com/dorianverlaine/pingclair/issues/297)).
 - An upstream `103 Early Hints` reaches HTTP/1.1 and HTTP/3 clients. The
   HTTP/2 path still drops it ([#207](https://github.com/dorianverlaine/pingclair/issues/207)).
 - A process restart has a listener handoff gap. Reload remains the zero-drop

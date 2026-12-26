@@ -83,8 +83,6 @@ Layer 4 監聽器僅支援 TCP。目前限制如下：
   ([#296](https://github.com/dorianverlaine/pingclair/issues/296))。
 - 未宣告的 HTTP/1 請求尾部欄位會被丟棄，可能遺失 `aws-chunked` 校驗碼
   ([#257](https://github.com/dorianverlaine/pingclair/issues/257))。
-- 回應快取不在 HTTP/3 路徑儲存或提供回應
-  ([#297](https://github.com/dorianverlaine/pingclair/issues/297))。
 - 上游 `103 Early Hints` 會到達 HTTP/1.1 與 HTTP/3 用戶端；HTTP/2 路徑仍會丟棄
   ([#207](https://github.com/dorianverlaine/pingclair/issues/207))。
 - 程序重新啟動仍有 listener handoff 空窗；支援的政策變更應使用 reload
