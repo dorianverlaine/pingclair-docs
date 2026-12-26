@@ -132,7 +132,8 @@ Default:  disabled; max_size 134217728 when enabled
 Context:  reverse_proxy block
 ```
 
-This Pingclair option enables the H1/H2 proxy response cache. `ttl` is required
+This Pingclair option enables the proxy response cache shared across HTTP/1.1,
+HTTP/2, and HTTP/3. `ttl` is required
 and supplies a fallback lifetime; `max_size` is a positive integer byte budget
 shared by all caching routes. Conflicting budgets, zero, and unknown options
 are refused. Reload resizes the store, evicts immediately when shrinking, and
@@ -159,7 +160,7 @@ Without a usable origin lifetime, `ttl` applies only to `200`. Silent `404`
 and `410` responses live for at most ten seconds or the shorter TTL; silent
 server errors are not stored. `206`, `428`, `429`, `431`, and `511` are never
 stored. The cache keeps origin bytes and compresses per client afterward.
-Hits and misses both apply `header_down`. HTTP/3 does not use this response cache.
+Hits and misses both apply `header_down`.
 
 ## encode
 
