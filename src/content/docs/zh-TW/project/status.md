@@ -36,7 +36,7 @@ description: v0.3.0-alpha.8 預覽版支援的內容、刻意拒絕的設定、�
 - HTTP/3 共用回應快取，與 HTTP/1.1 與 HTTP/2 共用記憶體儲存區、驅逐預算、預測器、鎖定與 `/cache/purge` API（`alpha.8`）；
 - 具名唯讀檔案系統後端（`filesystem <name> local|s3`）、路由簡寫 `fs <name>` 與 `file_server { fs <name> }`（`alpha.8`）；
 - 共用 S3 與 Redis TLS 儲存後端（`storage s3` 與 `storage redis`），並支援區塊形式 `storage file_system { root <path> }`（`alpha.8`）；
-- 透過 `pingclair.socket` 與 `systemd` `LISTEN_FDS` socket activation 實現零中斷程序重新啟動（`alpha.8`）；
+- 透過 `pingclair.socket` 與 `systemd` `LISTEN_FDS` socket activation 實現零中斷行程重新啟動（`alpha.8`）；
 - Layer 4 TCP 監聽器的入站 HAProxy PROXY protocol v1 與 v2 解析，並支援 `trusted_proxies cloudflare`（`alpha.8`）；以及
 - 出站後量子 TLS 金鑰交換（`X25519MLKEM768`）、macOS 與 FreeBSD `x86_64` 發行封存檔（含 target-triple 檔名與 Cosign `.pem`／`.sig` 簽章）、無 SNI 時提供 IP 字面憑證、TLS 儲存目錄 `0700` 權限、`trust_pool file` 路徑解析、`dns exec` 環境變數封鎖清單、萬用字元標頭刪除、`205` 本文丟棄、`5xx` 錯誤變數、裸 `{name}` `map` 簡寫、`adapt --report` 未知指令回報、`http://` Admin URL、FastCGI `split` 驗證，以及預設 DNS-01 傳播等待（`alpha.8`）。
 
@@ -64,7 +64,7 @@ Pingclairfile 接受[指令參考](/zh-TW/reference/directives/)列出的 Caddyf
 
 - 無法載入第三方 Go Caddy 外掛，也不支援原生 Caddy JSON application schema。系統仍會辨識約 40 個常見的第三方模組指令、全域選項與匹配器，並依序回報內建替代寫法、追蹤 issue、程序外方案或明確拒絕原因，不會回報為拼寫錯誤；`pingclair adapt --report` 可一次盤點整份檔案或目錄中的這類項目。
 - 按需 TLS（`on_demand_tls` 與 `tls { on_demand }`）仍屬刻意拒絕項目；自訂 ACME 目錄、信任根憑證與 `preferred_chains` 則如指令參考所述提供支援。
-- 目前版本不轉送 HTTP request trailers。零中斷的程序重新啟動需要啟用 `pingclair.socket`（`systemd` `LISTEN_FDS` socket activation）；未啟用時會退回一般監聽器綁定。
+- 目前版本不轉送 HTTP request trailers。零中斷的行程重新啟動需要啟用 `pingclair.socket`（`systemd` `LISTEN_FDS` socket activation）；未啟用時會退回一般監聽器綁定。
 - `layer4` 是有界的 TCP 與 UDP 子集，不是完整的 caddy-l4 語法相容性。
 
 ## 🔌 Layer 4 邊界

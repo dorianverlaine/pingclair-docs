@@ -1138,7 +1138,6 @@ http://:9180 {
 
 ```text
 Syntax:   php_fastcgi [<matcher>] <upstream...> {
-              fs                    <name|{http.vars.fs}>
               root                  <path>
               split                 <suffix...>
               index                 <filename|off>
@@ -1517,7 +1516,9 @@ ACME accounts and issued certificates are stored per directory URL under
 `<store>/certificates/<issuer_key>/<site>/`, so switching to staging or a
 private CA does not reuse another authority's account. Since `v0.3.0-alpha.7`,
 `acme_issuer_key` appends a 16-hex-character SHA-256 suffix
-(`<host>-directory-<16hex>`) so distinct directory URLs cannot collide on disk,
+(`<host_port>-<trimmed_path>-<16hex>`, or `<host_port>-<16hex>` for root paths;
+Let's Encrypt yields `<host>-directory-<16hex>`) so distinct directory URLs
+cannot collide on disk,
 and since `v0.3.0-alpha.8`, TLS store directories are restricted to mode `0700`
 on Unix and IP-literal certificates are served even when clients omit SNI.
 Existing Let's Encrypt accounts at `<store>/acme/account.json` and
@@ -1551,7 +1552,7 @@ the certificate does: an exact site without `client_auth` does not request a cli
 certificate even when a wildcard site on the same port does. A client
 certificate whose usage extensions exclude client authentication is refused.
 
-`client_auth` also accepts `trust_pool inline|file|combined` (`trust_pool file`
+`client_auth` also accepts `trust_pool inline|file|combined|system` (`trust_pool file`
 accepts positional paths or a `{ pem_file ... }` block, never both; duplicate
 `trust_pool` directives and empty pools fail closed since `v0.3.0-alpha.8`),
 `verifier leaf file <paths...>`, `verifier leaf folder <directory>`, or a block

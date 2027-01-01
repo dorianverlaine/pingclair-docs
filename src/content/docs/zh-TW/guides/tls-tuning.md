@@ -141,7 +141,7 @@ sudo systemctl start pingclair
 
 📌 **v0.3.0-alpha.6 / alpha.7：**公開 ACME 憑證也與 `tls internal` 相同，改用三檔目錄結構，存放在
 `certificates/<issuer_key>/<site>/<site>.{crt,key,json}`（例如
-`certificates/acme-v02.api.letsencrypt.org-directory-<16hex>/example.com/example.com.{crt,key,json}`）。自 `v0.3.0-alpha.7` 起，`acme_issuer_key` 會在正規化目錄 URL 的雜湊後附加 16 個十六進位字元（SHA-256），避免不同 URL 在磁碟上碰撞。目錄名稱保留 `.`，因此
+`certificates/acme-v02.api.letsencrypt.org-directory-<16hex>/example.com/example.com.{crt,key,json}`）。自 `v0.3.0-alpha.7` 起，`acme_issuer_key` 會附加由正規化目錄 URL 計算出的 16 個十六進位字元 SHA-256 後綴，避免不同 URL 在磁碟上碰撞。目錄名稱保留 `.`，因此
 `example.com` 與 `example_com` 不再共用同一個檔案；`<site>.json` 僅包含 `sans`
 與 `issuer_data`（`url`、`ca`、`account` 與選用的 `renewal_info`），不包含私鑰。
 舊版位於儲存區根目錄的 `<site_underscored>.json` 檔案會在啟動時自動驗證、寫入新的三檔目錄，並改名為

@@ -39,7 +39,7 @@ targets:
 | FreeBSD `x86_64` | `pingclair-0.3.0-alpha.8-x86_64-unknown-freebsd.tar.gz` |
 
 Each archive and the merged checksum file (`pingclair-<version>-checksums.txt`)
-includes detached Cosign keyless OIDC certificate and signature files (`.pem`
+include detached Cosign keyless OIDC certificate and signature files (`.pem`
 and `.sig`, signed by Cosign v2.6.6). Verify a downloaded archive with:
 
 ```bash

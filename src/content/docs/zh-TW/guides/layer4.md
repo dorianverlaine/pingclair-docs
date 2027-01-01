@@ -56,8 +56,7 @@ TLS 不會在此終止。上游收到用戶端的 ClientHello 並執行握手。
 
 ## 📨 轉送 UDP 資料包
 
-位址以 `udp/` 開頭的監聽器會綁定 UDP 通訊端，並雙向轉送資料包。此功能在 **v0.3.0-alpha.8**
-之後提供。轉送不解讀酬載，因此可承載 DNS、syslog、WireGuard 或其他資料包協定。
+位址以 `udp/` 開頭的監聽器會綁定 UDP 通訊端，並雙向轉送資料包。此功能在 **v0.3.0-alpha.8** 之後的 `main` 上提供。轉送不解讀酬載，因此可承載 DNS、syslog、WireGuard 或其他資料包協定。
 
 ```caddyfile
 {

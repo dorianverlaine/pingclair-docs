@@ -802,7 +802,6 @@ http://:9180 {
 
 ```text
 Syntax:   php_fastcgi [<matcher>] <upstream...> {
-              fs                    <name|{http.vars.fs}>
               root                  <path>
               split                 <suffix...>
               index                 <filename|off>
@@ -1083,7 +1082,7 @@ Context:  site block
 
 `ca <directory_url>` 會為此網站覆寫全域 `acme_ca` 目錄 URL；`ca_root <pem_file>`（可重複指定）會以自訂 PEM 信任根覆寫全域 `acme_ca_root`，在連線至 ACME 伺服器時取代預設的 WebPKI 根憑證庫。`preferred_chains` 會覆寫此網站的全域憑證鏈偏好。未設定 `cert`/`key` 或 `internal` 時，指定 `ca`、`ca_root` 或 `preferred_chains` 會自動保持 ACME 簽發啟用。
 
-ACME 帳號與已簽發憑證會依目錄 URL 分開存放於 `<store>/acme/<issuer_key>/account.json`（權限 `0600`）與 `<store>/certificates/<issuer_key>/<site>/`，因此切換至 staging 或私有 CA 時不會重複使用另一個授權單位的帳號。自 `v0.3.0-alpha.7` 起，`acme_issuer_key` 會附加 16 個十六進位字元的 SHA-256 後綴（`<host>-directory-<16hex>`），避免不同目錄 URL 在磁碟上碰撞；自 `v0.3.0-alpha.8` 起，Unix 上的 TLS 儲存目錄會限制為 `0700` 權限，且用戶端未提供 SNI 時也會提供 IP 字面憑證。既有的 `<store>/acme/account.json` 與 `<store>/acme/account.staging.json` 仍可作為對應內建 Let's Encrypt 目錄的舊版讀取後備。
+ACME 帳號與已簽發憑證會依目錄 URL 分開存放於 `<store>/acme/<issuer_key>/account.json`（權限 `0600`）與 `<store>/certificates/<issuer_key>/<site>/`，因此切換至 staging 或私有 CA 時不會重複使用另一個授權單位的帳號。自 `v0.3.0-alpha.7` 起，`acme_issuer_key` 會附加由正規化目錄 URL 計算出的 16 個十六進位字元 SHA-256 後綴（`<host_port>-<trimmed_path>-<16hex>`，根路徑則為 `<host_port>-<16hex>`；Let's Encrypt 會產生 `<host>-directory-<16hex>`），避免不同目錄 URL 在磁碟上碰撞；自 `v0.3.0-alpha.8` 起，Unix 上的 TLS 儲存目錄會限制為 `0700` 權限，且用戶端未提供 SNI 時也會提供 IP 字面憑證。既有的 `<store>/acme/account.json` 與 `<store>/acme/account.staging.json` 仍可作為對應內建 Let's Encrypt 目錄的舊版讀取後備。
 
 當 ACME 伺服器透過 RFC 8555 `Link: <...>; rel="alternate"` 標頭提供備選憑證鏈時，Pingclair 會下載同來源的 HTTPS 備選鏈，並依 `preferred_chains`（依 PEM 位元組長度取最小值的 `smallest`、`any_common_name` 或 `root_common_name`）選擇第一條符合的鏈。若沒有任何提供的憑證鏈符合條件，Pingclair 會記錄警告並使用授權單位的預設鏈。
 
@@ -1093,7 +1092,7 @@ ACME 帳號與已簽發憑證會依目錄 URL 分開存放於 `<store>/acme/<iss
 
 `client_auth` 和憑證一樣，依用戶端送出的名稱選擇最具體的網站：沒有 `client_auth` 的確切網站不會要求用戶端憑證，即使同一連接埠上的萬用字元網站會要求。用途擴充欄位排除用戶端驗證的用戶端憑證會被拒絕。
 
-`client_auth` 也接受 `trust_pool inline|file|combined`（`trust_pool file` 接受位置路徑或 `{ pem_file ... }` 區塊，兩者不可混用；自 `v0.3.0-alpha.8` 起，重複的 `trust_pool` 指令與空白集區會 fail closed）、`verifier leaf file <paths...>`、`verifier leaf folder <directory>` 或含葉憑證載入器的區塊，在鏈驗證後固定允許的葉憑證。資料夾遞迴掃描 `.pem`，重載時重新掃描；其他 verifier 模組被拒絕。自 `v0.3.0-alpha.7` 起，宣告 `tls.client_auth` 的伺服器若綁定任何明文監聽器，會在載入時被拒絕。
+`client_auth` 也接受 `trust_pool inline|file|combined|system`（`trust_pool file` 接受位置路徑或 `{ pem_file ... }` 區塊，兩者不可混用；自 `v0.3.0-alpha.8` 起，重複的 `trust_pool` 指令與空白集區會 fail closed）、`verifier leaf file <paths...>`、`verifier leaf folder <directory>` 或含葉憑證載入器的區塊，在鏈驗證後固定允許的葉憑證。資料夾遞迴掃描 `.pem`，重載時重新掃描；其他 verifier 模組被拒絕。自 `v0.3.0-alpha.7` 起，宣告 `tls.client_auth` 的伺服器若綁定任何明文監聽器，會在載入時被拒絕。
 
 拒絕條件：
 
