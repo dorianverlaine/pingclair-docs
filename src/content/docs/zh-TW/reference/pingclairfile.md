@@ -63,8 +63,7 @@ http://[::1]:8080 {    # Plaintext HTTP for the host [::1].
 ```
 
 此區塊使用 caddy-l4 形式的結構，時間與緩衝則使用 nginx stream 術語。支援範圍是有限的
-TCP 子集：每個區塊一個監聽位址、每條路由一個上游，且不支援 TLS 終止、UDP
-或 PROXY protocol。另見[使用 Layer 4 路由 TCP](/zh-TW/guides/layer4/)與
+子集：每個區塊一個監聽位址（可加 `udp/` 前綴以轉送資料包）、每條路由一個上游，且不支援 TLS 終止。另見[使用 Layer 4 路由 TCP](/zh-TW/guides/layer4/)與
 [指令參考](/zh-TW/reference/directives/#layer4)。
 
 ## 🧭 匹配器

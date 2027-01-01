@@ -3,7 +3,7 @@ title: 使用 Layer 4 路由 TCP
 h1_emoji: '🔌'
 sidebar:
   order: 6
-description: 依 TLS ClientHello 的 SNI、ALPN 與來源 IP 路由原始 TCP 連線，設定有界代理與動態 DNS，並觀察 Layer 4 工作階段。
+description: 依 TLS ClientHello 的 SNI、ALPN 與來源 IP 路由原始 TCP 連線，轉送有界的 UDP 資料包，設定動態 DNS，並觀察 Layer 4 工作階段。
 ---
 
 Layer 4 路由會轉送原始 TCP 連線，不終止 TLS。當路由需要 SNI 或 ALPN
@@ -44,12 +44,71 @@ TLS 不會在此終止。上游收到用戶端的 ClientHello 並執行握手。
 | `route [@name …] { proxy … }` | 支援。路由依宣告順序評估，第一條符合的路由優先。 |
 | `proxy host:port` | 支援一個靜態來源。靜態主機名稱只在載入或重新載入時解析。 |
 | `proxy { upstream host:port; proxy_protocol v1\|v2 }`／`proxy host:port { proxy_protocol v1\|v2 }` | 支援在靜態 `upstream` 或 `dynamic a` 路由輸出 HAProxy PROXY protocol v1 或 v2 標頭。 |
+| `udp/:5353 { … }` 形式的位址區塊 | 在 `v0.3.0-alpha.7` 之後支援 UDP。`udp/` 前綴沿用 caddy-l4；`tcp/` 可接受，且為預設。見[轉送 UDP 資料包](#-轉送-udp-資料包)。 |
+| `proxy udp/host:port` | `udp/` 監聽器必須使用。TCP 監聽器上的 `udp/` 上游，以及 `udp/` 監聽器上沒有前綴的上游，都會被拒絕。 |
 | `proxy { dynamic a { … } }` | Pingclair 用於背景 DNS 重新整理的擴充形式，不是通用的 caddy-l4 處理常式。 |
 | 其他 caddy-l4 匹配器、處理常式與 proxy 選項 | 驗證時拒絕。 |
 
 每個監聽器區塊各自擁有一個預先綁定的 socket、連線准入數、轉送限制與記錄器。
 同一套政策需要用於多個位址時，請為每個位址宣告一個監聽器區塊；多條路由仍可共用
 同一個監聽器。
+
+## 📨 轉送 UDP 資料包
+
+位址以 `udp/` 開頭的監聽器會綁定 UDP 通訊端，並雙向轉送資料包。此功能在 **v0.3.0-alpha.7**
+之後提供。轉送不解讀酬載，因此可承載 DNS、syslog、WireGuard 或其他資料包協定。
+
+```caddyfile
+{
+    layer4 {
+        udp/:5353 {
+            max_connections 512
+            proxy_timeout 30s
+            proxy_buffer_size 4k
+
+            @lan remote_ip 10.0.0.0/8
+            route @lan {
+                proxy udp/10.0.0.53:53
+            }
+        }
+    }
+}
+```
+
+Pingclair 為每個用戶端位址與連接埠維護一個工作階段。用戶端的第一個資料包會選出第一條符合的路由，
+開啟一個連到該路由上游的 UDP 通訊端，並記錄工作階段。同一用戶端之後的資料包使用同一個上游通訊端，
+因此上游看到的是該用戶端固定的來源位址。工作階段在 `proxy_timeout` 內雙向都沒有資料包時結束；
+該用戶端的下一個資料包會開啟新的工作階段與新的上游通訊端。
+
+| 選項 | UDP 的意義 |
+| --- | --- |
+| `max_connections` | 此監聽器同時存在的用戶端工作階段上限。UDP 監聽器共用另一個獨立的全程序 4096 個工作階段上限，因此大量偽造來源無法耗盡 TCP 的准入。超過任一上限時，來自新用戶端的資料包會被丟棄。 |
+| `proxy_timeout` | 單一工作階段的閒置逾時，必須為正值。`udp/` 監聽器在 Pingclairfile 與 JSON 中預設為 `30s`。 |
+| `proxy_buffer_size` | 可轉送的最大資料包，上限 65507 位元組。更大的資料包（無論來自用戶端或上游）會被丟棄，而不是被截斷後轉送。 |
+| `log` | 每個結束的工作階段產生一筆串流存取記錄。 |
+
+記憶體由工作階段上限界定：每個工作階段持有一個上游通訊端與一個 `proxy_buffer_size + 1` 位元組的回覆緩衝區
+（多出的 1 位元組用來偵測被截斷的回覆），Pingclair 不會為資料包排隊。通訊端無法立即接受資料包時，
+Pingclair 會丟棄它，這是 UDP 允許的行為。由於 UDP 沒有 ClientHello，只有 `remote_ip` 匹配器適用。
+每個工作階段使用一個檔案描述元，每個監聽器持有兩個（接收通訊端與複製的回覆控制代碼），啟動時的描述元警告會計入它們。
+
+UDP 來源位址未經驗證，而回覆會送往該來源位址。位於 DNS 等放大型服務前方的轉送可能被用於反射攻擊，
+因此請以 `remote_ip` 路由限制監聽器。單一設定 `max_connections 4096` 的 UDP 監聽器可耗盡全程序 UDP 上限並排擠其他 UDP 監聽器，
+但 TCP 准入仍保持隔離。關閉時 UDP 工作階段不會排空，會直接結束並以 `cancelled` 與最終位元組數寫入記錄。
+
+在 `udp/` 監聽器上，Pingclair 會依名稱拒絕僅限 TCP 的選項，而不是忽略它們：`tls` 匹配器（包含 Pingclairfile 中未被引用的定義）、
+`preread_timeout`、`preread_buffer_size`、`proxy_connect_timeout`、`proxy_half_close`、
+入站與出站 `proxy_protocol`、`trusted_proxies`，以及 `dynamic a` 上游。JSON 設定使用相同的驗證，
+但為了讓序列化後的設定可以來回載入，等於 TCP 預設值的明確欄位（例如 `proxy_half_close: false`）仍會被接受。
+解析到監聽器自身位址的上游會在載入時被拒絕，因為它會把每個資料包轉回自己。經過兩個以上 UDP 監聽器的迴圈同樣會被拒絕；由於 UDP 上游只在載入或重新載入時解析，若由外部跳點轉回監聽器，則由工作階段上限約束。
+
+回覆由監聽器自己的通訊端送出。主機有多個位址時，請把監聽器綁定到特定位址
+（`udp/192.0.2.10:5353`），讓回覆帶有用戶端所連線的位址。UDP 監聽器與 TCP 監聽器可以使用相同的連接埠號碼；
+UDP 監聽器不能與另一個 UDP 監聽器或 HTTP/3 站台的 UDP 通訊端共用位址，驗證時兩者都會被拒絕。
+
+重新載入會把路由變更套用到新的工作階段；既有工作階段保留其上游通訊端。變更 UDP 監聽器的位址或限制需要重新啟動。
+`l4_*` 指標系列（撥號失敗計入 `l4_upstream_connect_failures_total`）與串流存取記錄（`protocol: "UDP"`）也涵蓋 UDP 工作階段，
+其 `listener` 標籤為正規化位址 `udp/<address>`（例如 `udp/[::]:5353`）。
 
 ## 🔌 依 SNI 路由 TLS
 
@@ -301,11 +360,11 @@ openssl s_client \
 
 ## 🚫 Alpha 邊界
 
-此 alpha 僅支援 TCP，不支援 UDP、TLS 終止、入站方向（inbound）的 Layer 4 PROXY protocol、
-透過 `layer4` 的萬用字元 SNI 比對，或加權負載平衡。
+Layer 4 不支援 TLS 終止、透過 `layer4` 的萬用字元 SNI 比對，或加權負載平衡。
+UDP 轉送需要 `v0.3.0-alpha.7` 之後的版本。
 
 每個監聽器區塊指定一個位址，每條路由指定一個靜態或動態上游，路由區塊內只有一個
-`proxy` 處理常式。語法沿用 caddy-l4 `layer4` 區塊的結構，但這是刻意限定範圍的 TCP
+`proxy` 處理常式。語法沿用 caddy-l4 `layer4` 區塊的結構，但這是刻意限定範圍的
 子集，不是完整的 caddy-l4 相容性。不支援的選項會在驗證時被拒絕。
 
 ## 🧭 相關頁面

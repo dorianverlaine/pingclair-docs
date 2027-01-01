@@ -547,7 +547,7 @@ example.com {
 
 ```text
 Syntax:   layer4 {
-              <address> {
+              [tcp/|udp/]<address> {
                   <listener-option> <value>
                   @name <matcher> ...
                   route [@name ...] {
@@ -562,7 +562,8 @@ Default:  disabled
 Context:  global options
 ```
 
-啟動原始 TCP 監聽器，轉送 TLS 或其他位元組串流而不終止它們。這是
+啟動原始 TCP 監聽器，轉送 TLS 或其他位元組串流而不終止它們。帶有 caddy-l4 `udp/` 前綴的位址
+則啟動 UDP 監聽器，改為轉送資料包（**v0.3.0-alpha.7** 之後）。這是
 **v0.3.0-alpha.1** 首次提供的有限 Layer 4 支援。區塊沿用 Caddy 形式的
 `layer4` 結構；限制與轉送使用 nginx stream 語意。
 
@@ -607,8 +608,14 @@ HAProxy PROXY v1／v2 標頭（代理產生的標頭不計入 `l4_bytes_total` �
 格式錯誤的時間或大小、同一區塊內多個監聽位址，以及不支援的 caddy-l4 處理常式或
 proxy 選項，都會被拒絕。
 
-Alpha 邊界：僅支援 TCP；不支援 UDP、TLS 終止、入站方向 Layer 4 PROXY protocol、
-萬用字元 SNI 比對、多個上游、健康檢查或加權負載平衡。這不是完整的 caddy-l4 語法相容性。
+UDP 監聽器（`udp/:5353 { … }`）只依 `remote_ip` 路由，上游必須是 `proxy udp/<host>:<port>`，
+並以 `max_connections` 作為同時工作階段上限、`proxy_timeout` 作為每個用戶端的閒置逾時、
+`proxy_buffer_size` 作為資料包大小上限（最大 65507 位元組）。UDP 監聽器共用另一個獨立的全程序 4096 個工作階段上限，Pingclairfile 與 JSON 中其 `proxy_timeout` 預設為 `30s`。
+在 UDP 監聽器上，無論 Pingclairfile 或 JSON，驗證都會拒絕 `tls` 匹配器、`preread_timeout`、
+`preread_buffer_size`、`proxy_connect_timeout`、`proxy_half_close`、`proxy_protocol`、
+`trusted_proxies` 與 `dynamic a`。見[轉送 UDP 資料包](/zh-TW/guides/layer4/#-轉送-udp-資料包)。
+
+邊界：不支援 TLS 終止、萬用字元 SNI 比對、多個上游、健康檢查或加權負載平衡。這不是完整的 caddy-l4 語法相容性。
 
 ```caddyfile
 {
@@ -1200,7 +1207,7 @@ http://:8080 {
 | `geoip2` | `geoip2 { databaseDirectory <dir>; editionID <ids>; db_path <paths...> }` | 設定供網站層級 [`geoip2_vars`](#geoip2_vars) 查詢 `{geoip2.*}` 使用的 `.mmdb` 資料庫，並拒絕自動下載與鎖定選項。另見 [`geoip2`](#geoip2)。 |
 | `grace_period` | `grace_period <duration>` | 平順停止時讓進行中的請求完成的時間。預設為 `30s`。最後一個請求結束後，程序就會立即結束。 |
 | `http_port`、`https_port` | `http_port <port>` | 只寫配置方式的位址（`http://example.com`、`https://example.com`）與自動 HTTPS 所使用的連接埠。預設為 80 與 443。 |
-| `layer4` | `layer4 { <address> { … } }` | 依 TLS SNI 或 ALPN 與來源 IP 匹配器轉送原始 TCP。另見 [`layer4`](#layer4)。 |
+| `layer4` | `layer4 { <address> { … } }` | 依 TLS SNI 或 ALPN 與來源 IP 匹配器轉送原始 TCP，並支援以來源 IP 匹配器轉送的 `udp/` 監聽器。另見 [`layer4`](#layer4)。 |
 | `log` | `log [<name>] { … }` | 未命名的區塊設定程序日誌；具名區塊宣告一個存取日誌通道（[`log`](#log)）。 |
 | `metrics` | `metrics [{ per_host; observe_catchall_hosts }]` | 開啟指標收集。沒有它就不收集任何指標，抓取端點會回應空的內容。`per_host` 為設定中提供服務的主機加上 `host` 標籤。 |
 | `order` | `order <directive> first\|last\|before <d>\|after <d>` | 調整某個指令在指令順序中的位置。 |

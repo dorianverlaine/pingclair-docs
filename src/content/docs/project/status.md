@@ -96,24 +96,25 @@ Important boundaries:
   supported as listed in the directive reference.
 - The current release does not forward HTTP request trailers or provide a
   zero-drop process restart.
-- The Layer 4 block is a bounded TCP subset. It is not full caddy-l4 syntax
-  compatibility.
+- The Layer 4 block is a bounded TCP and UDP subset. It is not full caddy-l4
+  syntax compatibility.
 
 ## 🔌 Layer 4 boundaries
 
-Layer 4 listeners support TCP only. Current limits include:
+Layer 4 listeners relay TCP streams and, after v0.3.0-alpha.7, UDP datagrams
+(`udp/` listeners). Current limits include:
 
-- no UDP;
+- UDP sessions use `remote_ip` matching only, with no PROXY protocol, dynamic
+  upstreams, or health checks;
 - no TLS termination;
-- no inbound PROXY protocol on Layer 4 listeners (outbound PROXY protocol v1 and v2 toward upstreams is supported);
 - no wildcard SNI matcher in `layer4`;
 - one listener address per block;
 - one static or dynamic upstream per route;
 - one `proxy` handler per route; and
 - no active health checks or weighted balancing.
 
-Remaining caddy-l4 capabilities (UDP, upstream pools, active health checks, and
-inbound Layer 4 PROXY protocol) are tracked in
+Remaining caddy-l4 capabilities (upstream pools and active health checks) are
+tracked in
 [#347](https://github.com/dorianverlaine/pingclair/issues/347).
 
 ## ⚠️ Other known limitations
