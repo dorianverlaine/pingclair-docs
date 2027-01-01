@@ -7,7 +7,7 @@ description: The crates that make up the server, the path a request takes throug
 Pingclair supports HTTP/1.1, HTTP/2, and HTTP/3. Each transport handles protocol
 I/O, while a shared policy layer applies routing, header rules, rate limits,
 and access logging. This page describes the components, the request path, and
-protocol differences in **v0.3.0-alpha.6**.
+protocol differences in **v0.3.0-alpha.8**.
 
 ## 🧱 The server is one binary built from a few crates
 
@@ -20,7 +20,8 @@ each one owns a single responsibility.
 | `pingclair-config` | Configuration compiler: reads the Pingclairfile, checks it, and produces the configuration the server runs. |
 | `pingclair-proxy` | HTTP/1.1 and HTTP/2 on Pingora, HTTP/3 on quiche, load balancing, and the shared request policy layer. |
 | `pingclair-l4` | Raw TCP classification, bounded preread, static and dynamic upstream selection, relay, and Layer 4 session policy. |
-| `pingclair-static` | Static file serving: file reads, MIME types, range and conditional requests, and streaming. |
+| `pingclair-static` | Static file serving: file reads, MIME types, range and conditional requests, streaming, and named `local` / read-only `s3` filesystems. |
+| `pingclair-s3` | Minimal AWS SigV4 HTTP/1.1 client shared by `storage s3` and the read-only `s3` filesystem backend. |
 | `pingclair-fastcgi` | The FastCGI client that `php_fastcgi` uses to reach PHP-FPM. |
 | `pingclair-tls` | Certificate management: certificate files, the internal certificate authority, and ACME issuance. |
 | `pingclair-api` | Admin API for inspecting state and reloading configuration. |
@@ -103,7 +104,7 @@ dynamic DNS, limits, logging, and metrics.
 A few behaviors differ by protocol. They are listed here so that operators can
 account for them before deployment.
 
-| Area | Behavior in v0.3.0-alpha.6 |
+| Area | Behavior in v0.3.0-alpha.8 |
 | --- | --- |
 | Trailers | Request trailers are not forwarded on any protocol. A request that declares them is answered `501` before the response starts; an HTTP/3 stream whose response has already started is reset instead. An upstream response that advertises trailers keeps its status and body; the trailer fields are dropped. |
 | `CONNECT` | A usable `host:port` target receives `405` with `Allow`; a target without a usable port receives `400`. HTTP/1.1 closes after refusal. |

@@ -10,7 +10,7 @@ HTTP/3 is enabled by default: an HTTPS site uses a QUIC listener on UDP 443 unle
 the global protocol list excludes `h3`. Check the response protocol: a client
 may use HTTP/2 after an HTTP/3 connection fails.
 
-📌 This page describes **v0.3.0-alpha.6**.
+📌 This page describes **v0.3.0-alpha.8**.
 
 ## 🧾 Before you start
 
@@ -127,6 +127,9 @@ following limitations apply:
 
 | Area | On HTTP/3 |
 | --- | --- |
+| Response caching | Shared with HTTP/1.1 and HTTP/2 (`v0.3.0-alpha.8`): uses the same in-memory store, LRU budget, single-flight lock, predictor, route scopes, and Admin `/cache/purge` API. |
+| `205 Reset Content` | Proxied `205` response bodies are dropped cleanly across HTTP/1.1, HTTP/2, and HTTP/3. |
+| `send_timeout` aborts | Stalled HTTP/3 stream aborts due to `send_timeout` are logged at `warn` level (`v0.3.0-alpha.8`). |
 | Declared request trailers | Not forwarded, as on every protocol: `501` before the response is committed; on HTTP/3 the stream is reset after that. |
 | Upstream response trailers | Relayed, as on every protocol: the origin's status and body reach the client, and the trailer fields are dropped. |
 | `CONNECT` | Pingclair opens no tunnels. A usable `host:port` target receives `405` with `Allow`; a target without a usable port receives `400`. HTTP/1.1 closes the connection after refusal. |

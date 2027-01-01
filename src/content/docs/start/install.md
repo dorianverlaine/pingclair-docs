@@ -6,13 +6,13 @@ sidebar:
 description: Install Pingclair on Linux from a release binary, with Docker, or from source, and verify the service.
 ---
 
-Pingclair is distributed as a single Linux binary. This page describes
-installation, installed files, and service verification for the
-**v0.2.5** stable release and the v0.3.0-alpha.6 preview.
+Pingclair is distributed as a single binary. This page describes installation,
+installed files, and service verification for the **v0.2.6** stable release and
+the **v0.3.0-alpha.8** preview.
 
 ## 🧾 What you need
 
-- A Linux host on `x86_64` or `aarch64`; release binaries exist for both.
+- For the Linux service installer, a Linux host on `x86_64` or `aarch64`.
 - `glibc` 2.39 or newer and the GNU C++ runtime (`libstdc++.so.6`,
   `libgcc_s.so.1`, `libm.so.6`, and `libc.so.6`) for the dynamically linked
   Linux release tarballs. Older distributions and minimal containers
@@ -26,8 +26,34 @@ installation, installed files, and service verification for the
   ([HTTPS](/start/https/)). On a cloud instance, that usually means opening them
   in the provider's firewall as well.
 
-macOS builds from source and is supported for development. macOS is not a
-shipping platform.
+Starting with **v0.3.0-alpha.8**, GitHub releases publish archives using Rust
+target-triple filenames (`pingclair-<version>-<target>.tar.gz`) for five
+targets:
+
+| Platform | Archive filename |
+| --- | --- |
+| Linux `x86_64` | `pingclair-0.3.0-alpha.8-x86_64-unknown-linux-gnu.tar.gz` |
+| Linux `aarch64` | `pingclair-0.3.0-alpha.8-aarch64-unknown-linux-gnu.tar.gz` |
+| macOS `x86_64` | `pingclair-0.3.0-alpha.8-x86_64-apple-darwin.tar.gz` |
+| macOS `aarch64` | `pingclair-0.3.0-alpha.8-aarch64-apple-darwin.tar.gz` |
+| FreeBSD `x86_64` | `pingclair-0.3.0-alpha.8-x86_64-unknown-freebsd.tar.gz` |
+
+Each archive and the merged checksum file (`pingclair-<version>-checksums.txt`)
+include detached Cosign keyless OIDC certificate and signature files (`.pem`
+and `.sig`, signed by Cosign v2.6.6). Verify a downloaded archive with:
+
+```bash
+cosign verify-blob \
+  --certificate pingclair-0.3.0-alpha.8-x86_64-unknown-linux-gnu.tar.gz.pem \
+  --signature pingclair-0.3.0-alpha.8-x86_64-unknown-linux-gnu.tar.gz.sig \
+  --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+  --certificate-identity-regexp "^https://github\.com/dorianverlaine/pingclair/\.github/workflows/release\.yml@refs/tags/v" \
+  pingclair-0.3.0-alpha.8-x86_64-unknown-linux-gnu.tar.gz
+```
+
+The installer script verifies these detached `.pem` and `.sig` files
+automatically when `cosign` is installed on the host. Releases also attach
+GitHub Actions build provenance attestations (`gh attestation verify`).
 
 ## 📦 Install the latest stable release
 
@@ -54,7 +80,7 @@ curl -fsSL https://releases.pingclair.com/pingclair/install.sh | sudo bash -s --
 
 The command reads `channels/prerelease` from `releases.pingclair.com` and
 verifies the selected archive against the SHA-256 in that channel. The current
-preview is `v0.3.0-alpha.6`. It works on a new host and upgrades an existing
+preview is `v0.3.0-alpha.8`. It works on a new host and upgrades an existing
 installation while preserving the configuration and TLS store. The preview is
 not a production support channel. If the R2 host cannot be reached, the
 installer selects the newest GitHub release marked as a prerelease and verifies
@@ -87,7 +113,8 @@ BoringSSL is compiled from source.
 | `/var/lib/pingclair/.local/share/pingclair` | The certificate store: the service user's data directory, which is where the binary looks by default. |
 | `/var/lib/pingclair/html` | The placeholder site served on port 80. |
 | `/var/log/pingclair` | Where a `log` sink writes once you configure one. |
-| `/etc/systemd/system/pingclair.service` | The unit, enabled and running. |
+| `/etc/systemd/system/pingclair.service` | The service unit, enabled and running. |
+| `/etc/systemd/system/pingclair.socket` | The socket-activation unit (`LISTEN_FDS`) for zero-drop restarts (`v0.3.0-alpha.8`). |
 
 After installation, the service uses this default configuration to serve the
 welcome page:
@@ -114,8 +141,8 @@ Check the installed version:
 pingclair version
 ```
 
-A stable installation reports `v0.2.5`; `--prerelease` currently reports
-`v0.3.0-alpha.6`. `pc version` reports the same version. Check the service
+A stable installation reports `v0.2.6`; `--prerelease` currently reports
+`v0.3.0-alpha.8`. `pc version` reports the same version. Check the service
 status next:
 
 ```bash
@@ -154,7 +181,7 @@ default command is `run /etc/pingclair/Pingclairfile`. The image declares
 ```yaml
 services:
   pingclair:
-    image: ghcr.io/dorianverlaine/pingclair:v0.2.5
+    image: ghcr.io/dorianverlaine/pingclair:v0.2.6
     restart: unless-stopped
     ports:
       - "80:80"
@@ -185,7 +212,7 @@ Three points require attention:
   The store keeps state beside the certificates, and a container recreated
   with only part of it mounted loses that state.
 - **Pin a released tag.** `latest` follows the newest stable release; production
-  should name the version, as the example does. Use `v0.3.0-alpha.6` to test the
+  should name the version, as the example does. Use `v0.3.0-alpha.8` to test the
   current preview. Published tags are listed on the
   [package page](https://github.com/dorianverlaine/pingclair/pkgs/container/pingclair).
 

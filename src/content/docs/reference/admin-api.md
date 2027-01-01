@@ -7,7 +7,7 @@ description: The Admin API endpoints, how requests are authenticated, how config
 The Admin API is an HTTP endpoint on the server process for reading and
 replacing the running configuration, checking readiness, and scraping metrics.
 `pingclair reload` and `pingclair stop` use it. This page describes
-**v0.3.0-alpha.6**.
+**v0.3.0-alpha.8**.
 
 <span id="-turning-it-on"></span>
 
@@ -28,7 +28,11 @@ http://:8080 {
 ```
 
 An occupied admin port prevents startup with `failed to bind admin API on ADDR`.
-`admin off` disables the Admin API listener.
+`admin off` disables the Admin API listener. Since `v0.3.0-alpha.7`, binding the
+Admin API to a non-loopback address over plaintext HTTP (including bare `:2019`)
+is refused by default unless `insecure_allow_plaintext_remote_admin: true` is
+set in JSON; bind loopback and tunnel remote access over SSH or TLS. Since
+`v0.3.0-alpha.8`, CLI `--address` flags also accept `http://host:port` URLs.
 
 ## 🔐 Who may call it
 

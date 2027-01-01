@@ -12,7 +12,7 @@ Pingclair obtains certificates for site names automatically. This page covers
 certificate sources, HTTP/3, and client certificate authentication. Unsupported
 TLS options are rejected when the configuration loads.
 
-📌 This page describes **v0.3.0-alpha.6**.
+📌 This page describes **v0.3.0-alpha.8**.
 
 ## 🧾 Before you start
 
@@ -107,6 +107,47 @@ user.
 
 An exact site's `client_auth` policy takes precedence over a wildcard on the same port. An exact site with no block requires no client certificate; add its own block if it must require one. Certificates whose usage extensions exclude client authentication are refused.
 
+Starting with **v0.3.0-alpha.8**, `trust_pool file` accepts either positional
+paths (`trust_pool file ./certs/ca-a.pem ./certs/ca-b.pem`) or a
+`{ pem_file ... }` block (never both), duplicate `trust_pool` directives are
+refused, and empty trust pools fail closed at load time.
+
+Starting with **v0.3.0-alpha.8**, servers that hold an IP-literal certificate
+also serve that certificate when a client connects without SNI, and outbound
+TLS handshakes enable hybrid post-quantum key exchange (`X25519MLKEM768` with
+`X25519` fallback in one RTT).
+
+## 🗄️ Shared TLS storage (`storage s3` and `storage redis`)
+
+Starting with **v0.3.0-alpha.8**, multi-node deployments can share ACME
+account credentials, HTTP-01 challenges, three-file certificates, and internal CA
+material using `storage s3` or `storage redis` in the global options block:
+
+```caddyfile
+{
+    storage s3 my-cert-bucket {
+        region us-east-1
+        prefix pingclair-tls
+    }
+}
+```
+
+```caddyfile
+{
+    storage redis 127.0.0.1:6379 {
+        key_prefix pingclair-tls
+        tls_enabled true
+    }
+}
+```
+
+Both backends probe reachability at startup, fail closed without falling back
+to local `$PINGCLAIR_TLS_STORE`, disable local `autosave.json`, mask credentials
+in `Debug` output and Admin `/config` reads, and use bounded pagination
+(`MAX_LIST_PAGE_SIZE = 256`, `MAX_LIST_TOTAL_KEYS = 65,536`) with 30-second TTL
+locks. See [Global options](/reference/directives/#global-options) for every
+option.
+
 ## 📦 Moving the certificate store
 
 The store contains the issued certificates, the ACME account, and the internal
@@ -141,17 +182,20 @@ server creates a new authority, and every client must trust the new root
 again (`pingclair trust`). A global `storage file_system <path>` option can also
 name the store in the configuration.
 
-📌 **Next release:** public ACME certificates use the same three-file layout as
+📌 **v0.3.0-alpha.6 / alpha.7:** public ACME certificates use the same three-file layout as
 `tls internal` leaves, under
 `certificates/<issuer_key>/<site>/<site>.{crt,key,json}` (for example
-`certificates/acme-v02.api.letsencrypt.org-directory/example.com/example.com.{crt,key,json}`
-or `acme-staging-v02.api.letsencrypt.org-directory`). Dots are preserved so
-`example.com` and `example_com` map to distinct directories, and `<site>.json`
-contains only `sans` and `issuer_data` (`url`, `ca`, `account`, and optional
-`renewal_info`) with no private key. Legacy flat `<site_underscored>.json`
-bundles in the store root are migrated automatically on startup and renamed to
-`<name>.json.migrated` rather than deleted; unrelated JSON files such as
-`acme-challenges.json` and `autosave.json` are left untouched.
+`certificates/acme-v02.api.letsencrypt.org-directory-<16hex>/example.com/example.com.{crt,key,json}`).
+Since `v0.3.0-alpha.7`, `acme_issuer_key` appends a 16-hex-character SHA-256
+suffix derived from the canonical directory URL so distinct URLs cannot collide
+on disk. Dots are preserved so `example.com` and `example_com` map to distinct
+directories, and `<site>.json` contains only `sans` and `issuer_data` (`url`,
+`ca`, `account`, and optional `renewal_info`) with no private key. Legacy flat
+`<site_underscored>.json` bundles in the store root are migrated automatically
+on startup and renamed to `<name>.json.migrated` rather than deleted; unrelated
+JSON files such as `acme-challenges.json` and `autosave.json` are left
+untouched. Starting with `v0.3.0-alpha.8`, TLS store directories are created
+and restricted with mode `0700` on Unix.
 
 If the service refuses to start afterwards with
 `Internal CA I/O error: Permission denied`, the store's files are not writable by

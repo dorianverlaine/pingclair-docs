@@ -6,8 +6,8 @@ sidebar:
 description: Install the v0.3 alpha preview without replacing the stable channel, validate an existing configuration, preserve the certificate store, and plan rollback.
 ---
 
-Version **v0.3.0-alpha.6** is a preview of the 0.3 line. The latest stable
-release remains **v0.2.5**, and the default installer and `latest` container
+Version **v0.3.0-alpha.8** is a preview of the 0.3 line. The latest stable
+release remains **v0.2.6**, and the default installer and `latest` container
 tag continue to follow stable releases.
 
 Read the complete
@@ -31,6 +31,12 @@ binary can load.
 | TLS storage & PEM export | Public ACME certificates automatically migrate at startup into `certificates/<issuer_key>/<site>/<site>.{crt,key,json}` (keeping `.json.migrated` backups), and optional `cert_export_dir <path>` writes plain `fullchain.pem`/`privkey.pem` copies. |
 | Custom ACME CAs & toolchain | Global `acme_ca`, `acme_ca_root`, and `preferred_chains` plus per-site `tls { ca; ca_root; preferred_chains }` support private and custom ACME directories; building from source now requires Rust `1.100+`. |
 | Linux tarball requirements | Release tarballs are dynamically linked on Ubuntu 24.04 (`glibc` 2.39+ and GNU C++ runtime). Older hosts and minimal containers should use the container image or build from source. |
+| Security hardening (`alpha.7`, breaking) | `reverse_proxy { cache }` rejects non-static `header_up` placeholders, `headers_up_replace`, `subrequest.copy_headers`, and preceding `request_header`/`copy_headers` mutations; `proxy_protocol` listeners reject `h3`; `tls.client_auth` rejects plaintext listeners on the same server; non-loopback plaintext Admin API binding is refused unless `insecure_allow_plaintext_remote_admin: true` is set in JSON; `jwt` requires `issuer` and `audience` unless opted out; and `64:ff9b::/96` is removed from the default Layer 4 dynamic DNS public unicast policy. |
+| ACME issuer directory keys (`alpha.7`, migration) | `acme_issuer_key` appends a 16-hex-character SHA-256 suffix (`<host>-directory-<16hex>`). Existing on-disk ACME account and certificate directories without that suffix do not match automatically; rename them or allow re-issuance on upgrade. |
+| HTTP/3 response cache (`alpha.8`) | `reverse_proxy { cache { … } }` shares the in-memory store, eviction budget, predictor, lock, and `/cache/purge` API across HTTP/1.1, HTTP/2, and HTTP/3. |
+| Named filesystems & shared TLS storage (`alpha.8`) | Global `filesystem <name> local\|s3` and `fs <name>` / `file_server { fs <name> }` serve named local and read-only S3 backends; `storage s3` and `storage redis` persist ACME and TLS state across nodes. |
+| Zero-drop restarts & Layer 4 PROXY protocol (`alpha.8`) | `pingclair.socket` enables `systemd` `LISTEN_FDS` socket activation for zero-drop restarts; Layer 4 TCP listeners accept inbound `proxy_protocol` v1/v2 with static ranges or `trusted_proxies cloudflare`. |
+| Outbound PQ TLS & release expansion (`alpha.8`) | Outbound TLS peers enable `X25519MLKEM768` hybrid post-quantum key exchange; releases publish target-triple archives for Linux, macOS, and FreeBSD `x86_64` with Cosign `.pem`/`.sig` signatures; TLS store directories are restricted to `0700`. |
 | Layer 4 | A global `layer4` block adds raw TCP routing by TLS SNI, ALPN, and source address, with static or dynamic DNS upstreams. Existing HTTP configurations do not need a Layer 4 block. |
 | Caddyfile validation | Site addresses and TLS placement follow the current Caddyfile rules more closely. A configuration that places plaintext on the HTTPS port, or combines a scheme and port inconsistently, is refused at load. |
 | Error routes | `reverse_proxy` can now serve from `handle_errors`. Review an error route that previously relied on a static `respond`. |
@@ -52,7 +58,7 @@ It verifies the selected archive against the SHA-256 in that channel:
 curl -fsSL https://releases.pingclair.com/pingclair/install.sh | sudo bash -s -- --prerelease
 ```
 
-The current channel names `v0.3.0-alpha.6`. The installer preserves the existing
+The current channel names `v0.3.0-alpha.8`. The installer preserves the existing
 configuration and TLS store. [Install](/start/install/#-install-the-preview)
 describes the shared installer behavior. If R2 is unavailable, the installer
 falls back to the newest GitHub prerelease and verifies its checksum file.
@@ -62,7 +68,7 @@ For containers, pin the exact prerelease tag:
 ```yaml
 services:
   pingclair:
-    image: ghcr.io/dorianverlaine/pingclair:v0.3.0-alpha.6
+    image: ghcr.io/dorianverlaine/pingclair:v0.3.0-alpha.8
 ```
 
 ```bash
@@ -83,7 +89,7 @@ The installer preserves `/etc/Pingclair/Pingclairfile`, the certificate store
 under `/var/lib/pingclair/.local/share/pingclair`, and the site files. A
 configured `storage file_system` path takes precedence over the default store.
 
-Keep the stable `v0.2.5` binary and its matching configuration. A preview
+Keep the stable `v0.2.6` binary and its matching configuration. A preview
 configuration may use directives that the stable binary cannot load.
 
 ## 🛡️ Check before switching

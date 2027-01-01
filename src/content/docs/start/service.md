@@ -19,6 +19,10 @@ systemctl cat pingclair
 The relevant unit settings are:
 
 ```text
+[Unit]
+After=network-online.target pingclair.socket
+Wants=network-online.target pingclair.socket
+
 [Service]
 Type=notify
 NotifyAccess=main
@@ -31,6 +35,7 @@ CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 Environment="RUST_LOG=info"
 ExecStart=/usr/local/bin/pingclair run /etc/Pingclair/Pingclairfile
 ExecReload=/usr/local/bin/pingclair service apply-reload
+Sockets=pingclair.socket
 WorkingDirectory=/var/lib/pingclair
 Restart=on-failure
 RestartPreventExitStatus=1
@@ -71,10 +76,25 @@ These settings control readiness, permissions, reloads, and restarts:
   Direct `SIGUSR1` continues to run the same reload path, and `SIGHUP` stays
   ignored ([issue #66](https://github.com/dorianverlaine/pingclair/issues/66)). The
   [reload section](#-what-a-reload-means) below covers this in detail.
+- `Wants=pingclair.socket` and `Sockets=pingclair.socket` (`v0.3.0-alpha.8`):
+  when `pingclair.socket` is active, `systemd` holds TCP 80, TCP 443, and
+  UDP 443 open across `systemctl restart pingclair` and passes those file
+  descriptors to the new process through `LISTEN_FDS` (`sd_listen_fds(3)`),
+  eliminating connection refusals during changeover. Pingclair harvests and
+  unsets `LISTEN_PID`, `LISTEN_FDS`, and `LISTEN_FDNAMES` before spawning
+  threads, matches inherited sockets by parsed `SocketAddr`, applies
+  `FD_CLOEXEC` and `O_NONBLOCK`, and closes unclaimed descriptors before
+  announcing readiness. The socket unit deliberately omits `PartOf=pingclair.service`
+  so restarting the service does not restart the sockets. Because `Wants=` is a
+  weak dependency, installations without `pingclair.socket` keep the normal
+  bind behavior.
 - `Restart=on-failure` with `RestartPreventExitStatus=1` and `RestartSec=5s`:
   exit code 1 means the configuration or the certificate store could not be
   loaded, so the unit remains `failed` for investigation without repeated
-  restart attempts. Any other failure is restarted.
+  restart attempts. Any other failure is restarted. While `pingclair.socket`
+  remains active, incoming traffic on 80/443 can still socket-activate the
+  service until `StartLimitBurst=` trips; use `pc service stop` (or stop both
+  `pingclair.socket` and `pingclair.service`) to keep a broken unit stopped.
 - `ProtectSystem=full`, `PrivateTmp`, `NoNewPrivileges`, `LimitNPROC`, and
   `LimitNOFILE`: these settings restrict filesystem access,
   privilege escalation, and process resources.
@@ -181,7 +201,18 @@ removed — because reload applies policy, not a new listening socket.
 
 ## 🛑 What a stop means
 
-`systemctl stop` sends `SIGTERM`. The server makes `/ready` return `503`, stops accepting new requests, and lets active requests finish within `grace_period` (30 seconds by default). Remaining QUIC connections close when the drain ends. A restart has a connection gap between processes; prefer reload for site policy changes.
+`systemctl stop pingclair` sends `SIGTERM`. The server makes `/ready` return
+`503`, stops accepting new requests, and lets active requests finish within
+`grace_period` (30 seconds by default). Remaining QUIC connections close when
+the drain ends. When `pingclair.socket` is active, `systemctl restart pingclair`
+hands the open TCP and UDP sockets to the replacement process with zero refused
+connections; new TCP connections wait in the kernel backlog (`Backlog=65535`)
+and UDP/QUIC datagrams wait in the socket buffer during changeover. Without
+`pingclair.socket`, a restart briefly refuses new connections until the new
+process binds. Prefer reload for supported site policy changes. Use
+`pc service stop` (or `sudo systemctl stop pingclair.socket pingclair.service`)
+to prevent incoming traffic from socket-activating the service after stopping
+it.
 
 ## 📜 Logs
 

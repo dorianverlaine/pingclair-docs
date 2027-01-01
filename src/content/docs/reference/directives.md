@@ -10,7 +10,7 @@ Each entry opens with a fixed header: the syntax, the default when the
 directive is absent, and where the directive may appear. It then describes what the
 directive does, what it refuses, and where it differs from Caddy.
 
-📌 This page describes **v0.3.0-alpha.6**. Behavior that changed from the 0.1.x line
+📌 This page describes **v0.3.0-alpha.8**. Behavior that changed from the 0.1.x line
 and the 0.2.0 release candidates is marked **Changed in 0.2.0**;
 [Upgrading](/start/upgrade/#️-what-changes-in-020) collects those changes in one
 place.
@@ -19,13 +19,14 @@ place.
 is still checked by `pingclair validate`, and a directive the server does not
 implement is refused by name rather than accepted and ignored.
 
-Six recognized Caddy standard directive tokens remain refused at site scope:
+Five recognized Caddy standard directive tokens remain refused at site scope:
 `tracing` (OpenTelemetry spans), `push` (HTTP/2 server push, which major
-browsers removed), `fs` (named virtual filesystems; `file_server` serves local
-filesystems only), the deprecated `skip_log` token (replaced by `log_skip`), and
+browsers removed), the deprecated `skip_log` token (replaced by `log_skip`), and
 top-level `copy_response` and `copy_response_headers` (accepted inside
 `reverse_proxy`'s `handle_response` block). `map`, `invoke`, `log_append`, and
-`log_name` have been supported since `v0.3.0-alpha.1`. Each refusal names the
+`log_name` have been supported since `v0.3.0-alpha.1` (`map` destinations also
+resolve the bare `{name}` shorthand since `v0.3.0-alpha.8`), and `fs` since
+`v0.3.0-alpha.8`. Each refusal names the
 directive, so a migration receives a concrete explanation rather than a silent
 no-op.
 
@@ -132,11 +133,18 @@ Default:  disabled; max_size 134217728 when enabled
 Context:  reverse_proxy block
 ```
 
-This Pingclair option enables the H1/H2 proxy response cache. `ttl` is required
+This Pingclair option enables the HTTP/1.1, HTTP/2, and HTTP/3 proxy response
+cache (`v0.3.0-alpha.8` extends the shared cache to HTTP/3). `ttl` is required
 and supplies a fallback lifetime; `max_size` is a positive integer byte budget
 shared by all caching routes. Conflicting budgets, zero, and unknown options
 are refused. Reload resizes the store, evicts immediately when shrinking, and
 drains it when caching is removed.
+
+Since `v0.3.0-alpha.7`, routes with `cache` enabled refuse non-static
+`header_up` placeholders (including `{header.*}` and `{http.vars.*}`),
+`headers_up_replace`, `subrequest.copy_headers`, and preceding `request_header`
+or `copy_headers` mutations in the same route so distinct tenants cannot share
+cached responses.
 
 Freshness includes upstream `Age`, apparent age from `Date`, and response delay.
 `Expires` is measured relative to `Date`. Every `Vary` field line and the request
@@ -159,7 +167,9 @@ Without a usable origin lifetime, `ttl` applies only to `200`. Silent `404`
 and `410` responses live for at most ten seconds or the shorter TTL; silent
 server errors are not stored. `206`, `428`, `429`, `431`, and `511` are never
 stored. The cache keeps origin bytes and compresses per client afterward.
-Hits and misses both apply `header_down`. HTTP/3 does not use this response cache.
+Hits and misses both apply `header_down`. HTTP/1.1, HTTP/2, and HTTP/3 share
+the same in-memory store, single-flight lock, predictor, and `/cache/purge` API
+(`v0.3.0-alpha.8`).
 
 ## encode
 
@@ -245,6 +255,7 @@ example.com {
 ```text
 Syntax:   file_server [<matcher>] [<root>] [browse]
           file_server [<matcher>] [<root>] {
+              fs                    <name|{http.vars.fs}>
               root                  <path>
               index                 <filenames...>
               browse {
@@ -274,6 +285,10 @@ live-compressed body's `-gzip-<level>` — because their bytes differ. A file
 with an `.etag` sidecar (see `etag_file_extensions` in the file-server options)
 is validated by that value instead.
 
+- `fs` selects a named backend declared with the global `filesystem` option
+  (`local` or read-only `s3`), defaulting to `{http.vars.fs}` when set by the
+  route-level `fs <name>` shorthand (`v0.3.0-alpha.8`). General placeholders
+  other than `{http.vars.fs}` are refused.
 - `index` names the files tried for a directory; the default is `index.html`.
   An index must be a relative filename.
 - `browse` renders a listing for a directory that has no index file.
@@ -300,10 +315,10 @@ whole file with `200`. Methods other than `GET` and `HEAD` are answered `405`
 with `Allow: GET, HEAD`. Static responses carry `Vary: Accept-Encoding` whether
 or not the site compresses.
 
-Refusals: `fs` is refused, because only the local file system is supported. A
-`status` outside 100–599, an unknown subdirective, an index that is absolute or
-contains `..`, a browse template, `reveal_symlinks`, `sort`, and a `hide`
-pattern whose `[` set never closes are refused.
+Refusals: unknown `fs` backend names, a `status` outside 100–599, an unknown
+subdirective, an index that is absolute or contains `..`, a browse template,
+`reveal_symlinks`, `sort`, and a `hide` pattern whose `[` set never closes are
+refused.
 
 Differences from Caddy: the positional `<root>` argument is a Pingclair
 addition. In Caddy, a bare path after `file_server` is a path matcher. Prefer
@@ -504,12 +519,12 @@ field that was too large. `error_page <status> …` still supplies that body.
   `206` or a `304`.
 - An error raised inside an error route is answered directly instead of
   running the error routes again.
-- A `reverse_proxy` inside the block is refused at load. The upstream exchange
-  runs outside the handler chain here, so the handler would compile and then
-  answer nothing; proxy in the site route and render its errors here with
-  `respond` or `file_server`. Everything else in the block is an ordinary route
-  body: directives run in Caddy's order, `@name` matchers work, and `rewrite`
-  uses the block's own compiled patterns.
+- `reverse_proxy` works inside `handle_errors` (since `v0.3.0-alpha.1`).
+  Since `v0.3.0-alpha.8`, upstream `5xx` responses populate `RequestVars` error
+  fields (`{err.status_code}` and related variables) before `handle_errors`
+  runs. Everything else in the block is an ordinary route body: directives run
+  in Caddy's order, `@name` matchers work, and `rewrite` uses the block's own
+  compiled patterns.
 
 **Changed in 0.2.0:** gateway and body-size errors reach `handle_errors`, and a
 `file_server` in an error route serves its page instead of the error text. A
@@ -573,9 +588,13 @@ Context:  site block, handle, route
 ```
 
 Changes response headers. A bare field name sets the header, a `+` prefix
-appends a value, and a `-` prefix removes the field. A `?` prefix sets the value
-only when the response does not already carry the field. With three arguments,
-the second is a regular expression and the third replaces what it matches.
+appends a value, and a `-` prefix removes the field (case-insensitive wildcard
+deletes such as `-X-*` work across `header`, `header_down`, `header_up`,
+FastCGI `headers_up_remove`, `handle_response`, and HTTP/3 since
+`v0.3.0-alpha.8`, while preserving pseudo-headers and framing fields). A `?`
+prefix sets the value only when the response does not already carry the field.
+With three arguments, the second is a regular expression and the third replaces
+what it matches.
 
 Headers are always applied to the finished response, so `defer` and the `>`
 prefix are accepted and change nothing. A `match` block inside a `header` block
@@ -632,6 +651,8 @@ Syntax:   jwt [<matcher>] {
               algorithms             <alg...>
               issuer                 <iss...>
               audience               <aud...>
+              allow_any_issuer
+              allow_any_audience
               clock_skew             <duration>
               jwks_refresh_interval  <duration>
               jwks_timeout           <duration>
@@ -681,6 +702,10 @@ Refusals:
   and embedded credentials, and requires `jwks_max_staleness` to exceed
   `jwks_refresh_interval`.
 - `clock_skew` is capped at `5m`. Tokens missing an `exp` claim are rejected.
+  Since `v0.3.0-alpha.7`, `issuer` and `audience` are required unless
+  `allow_any_issuer` or `allow_any_audience` is set explicitly. Since
+  `v0.3.0-alpha.8`, a single unnamed static signer accepts tokens that carry a
+  `kid` header hint.
 - `public_key` and `public_key_file` accept public PEM blocks (`PUBLIC KEY`,
   `RSA PUBLIC KEY`, or X.509 `CERTIFICATE`) and refuse private keys at load.
 - `from_cookies` and `from_query` are refused so bearer tokens do not expose
@@ -788,7 +813,7 @@ Context:  global options
 
 Starts a raw TCP listener that forwards TLS or other byte streams without
 terminating them. An address with the caddy-l4 `udp/` prefix starts a UDP
-listener that relays datagrams instead (after **v0.3.0-alpha.7**). This is the bounded Layer 4 support introduced in
+listener that relays datagrams instead (on `main` after **v0.3.0-alpha.8**). This is the bounded Layer 4 support introduced in
 **v0.3.0-alpha.1**. The block uses a Caddy-style `layer4` structure and nginx
 stream semantics for limits and forwarding.
 
@@ -816,6 +841,8 @@ Listener options:
 | `proxy_timeout` | `600s` | Maximum inactivity between reads or writes. |
 | `proxy_buffer_size` | `16k` | Capacity of each relay direction. |
 | `proxy_half_close` | `off` | Permit independent EOF propagation with `on`. |
+| `proxy_protocol` | disabled | Enable inbound HAProxy PROXY protocol v1/v2 parsing on TCP listeners (`v0.3.0-alpha.8`). Accepts `allow`, `timeout` (default `5s`), and `fallback_policy require`. |
+| `trusted_proxies` | none | Trusted peer ranges for inbound `proxy_protocol`: `[static] <ip\|cidr\|private_ranges>...` or `cloudflare [{ interval <d>; timeout <d> }]` (`v0.3.0-alpha.8`). Layer 4 never inherits HTTP `global.trusted_proxies`. |
 | `log` | disabled | One unnamed session-access logger. |
 
 Durations use nginx stream syntax, including a bare integer in seconds.
@@ -951,7 +978,9 @@ Combined Log Format; field placeholders accept `{request>method}`,
 secrets remain masked as `REDACTED`, and control bytes and quotes are escaped to
 prevent log injection. Available `time_format` values are
 `unix_seconds_float`, `unix_seconds`, `unix_milli`, `unix_nano`, `wall`,
-`wall_milli`, `common_log`, `iso8601`, and `rfc3339`.
+`wall_milli`, `common_log`, `iso8601`, and `rfc3339`. Since `v0.3.0-alpha.8`,
+`format filter` enforces header deletion and validates filter paths, and
+`format transform` accepts literal JSON braces and `>0` header suffixes.
 
 The JSON record's shape is this server's own, not Caddy's envelope, so a
 pipeline written against a Caddy deployment reads different keys. The two are
@@ -1130,6 +1159,8 @@ supported. Request-body buffering policy reaches the FastCGI transport; script
 paths retain non-UTF-8 filename bytes, and repeated Cookie lines are combined.
 HEAD sends no body, download pacing applies, parameters too large for a FastCGI
 record return `431`, and truncated or malformed bodies abort the response.
+Since `v0.3.0-alpha.8`, `split` values share strict validation between
+Pingclairfile compilation and JSON `validate_config`.
 
 A request that declares no body length — a chunked upload, or a bodyless `POST`
 — is read and measured here, up to the route's `request_buffers` and this
@@ -1483,9 +1514,16 @@ without `cert`/`key` or `internal` keeps automatic ACME issuance enabled.
 ACME accounts and issued certificates are stored per directory URL under
 `<store>/acme/<issuer_key>/account.json` (mode `0600`) and
 `<store>/certificates/<issuer_key>/<site>/`, so switching to staging or a
-private CA does not reuse another authority's account. Existing Let's Encrypt
-accounts at `<store>/acme/account.json` and `<store>/acme/account.staging.json`
-remain readable as legacy fallbacks for their matching built-in directories.
+private CA does not reuse another authority's account. Since `v0.3.0-alpha.7`,
+`acme_issuer_key` appends a 16-hex-character SHA-256 suffix
+(`<host_port>-<trimmed_path>-<16hex>`, or `<host_port>-<16hex>` for root paths;
+Let's Encrypt yields `<host>-directory-<16hex>`) so distinct directory URLs
+cannot collide on disk,
+and since `v0.3.0-alpha.8`, TLS store directories are restricted to mode `0700`
+on Unix and IP-literal certificates are served even when clients omit SNI.
+Existing Let's Encrypt accounts at `<store>/acme/account.json` and
+`<store>/acme/account.staging.json` remain readable as legacy fallbacks for
+their matching built-in directories.
 
 When an ACME server offers alternate certificate chains via RFC 8555
 `Link: <...>; rel="alternate"` headers, Pingclair downloads same-origin HTTPS
@@ -1514,10 +1552,14 @@ the certificate does: an exact site without `client_auth` does not request a cli
 certificate even when a wildcard site on the same port does. A client
 certificate whose usage extensions exclude client authentication is refused.
 
-`client_auth` also accepts `verifier leaf file <paths...>`, `verifier leaf
-folder <directory>`, or a block containing leaf loaders. It pins the presented
-leaf after chain verification. Folders are scanned recursively for `.pem`
-files and rescanned on reload; other verifier modules are refused.
+`client_auth` also accepts `trust_pool inline|file|combined|system` (`trust_pool file`
+accepts positional paths or a `{ pem_file ... }` block, never both; duplicate
+`trust_pool` directives and empty pools fail closed since `v0.3.0-alpha.8`),
+`verifier leaf file <paths...>`, `verifier leaf folder <directory>`, or a block
+containing leaf loaders. It pins the presented leaf after chain verification.
+Folders are scanned recursively for `.pem` files and rescanned on reload; other
+verifier modules are refused. Since `v0.3.0-alpha.7`, any server declaring
+`tls.client_auth` is rejected if any listener it binds is plaintext.
 
 Refusals:
 
@@ -1529,7 +1571,13 @@ Refusals:
   `hetzner`, `desec`, `duckdns`, `rfc2136`, and `exec`. Each takes its own
   positional or block settings; see
   [DNS-01 providers](https://github.com/dorianverlaine/pingclair/blob/main/docs/dns01-providers.md)
-  for credentials and limits. An unknown provider name is refused by name.
+  for credentials and limits. Since `v0.3.0-alpha.8`, DNS-01 waits for
+  propagation by default (`2s` initial delay, `120s` timeout, querying `1.1.1.1`
+  and `8.8.8.8`; set `propagation_timeout 0s` to opt out), and `dns exec`
+  blocks `PINGCLAIR_DNS01_*`, `CERTBOT_*`, `PATH`, dynamic-linker (`LD_*`,
+  `DYLD_*`, `GLIBC_TUNABLES`), shell/loader/resolver/OpenSSL, and
+  interpreter-injection environment variables. An unknown provider name is
+  refused by name.
 - `protocols`, `ciphers`, `curves`, `alpn`, `on_demand`, `key_type`, `issuer`,
   and the other Caddy options not listed above are refused by name. On-demand
   issuance is a non-goal: certificate names are fixed when configuration loads,
@@ -1679,6 +1727,7 @@ Caddy nests under `servers { … }` are accepted there.
 | `default_bind` | `default_bind <host>` | The `bind` host for every site that names none and whose `listen` entries name no address. One address only. |
 | `dns_refresh` | `dns_refresh <duration> \| off` | Interval for resolving hostname upstreams again. The default is `30s`. `off` keeps the addresses resolved at startup. A bare number is refused. |
 | `email` | `email <address>` | ACME account email. |
+| `filesystem` | `filesystem <name> local\|s3 [<arg>] [{ … }]` | Declares a named filesystem backend selectable by `fs <name>` or `file_server { fs <name> }` (`v0.3.0-alpha.8`). The `s3` backend is read-only and accepts `bucket`, `region`, `endpoint`/`host`, `prefix`, `access_key`/`access_id`/`access_key_id`, `secret_key`/`secret_access_key`, `session_token`, `use_path_style`/`force_path_style`, `insecure`, `ca_root`, and `timeout`. |
 | `geoip2` | `geoip2 { databaseDirectory <dir>; editionID <ids>; db_path <paths...> }` | Configures `.mmdb` databases for site-level [`geoip2_vars`](#geoip2_vars) `{geoip2.*}` lookups. Auto-download and lock options are refused. See [`geoip2`](#geoip2). |
 | `grace_period` | `grace_period <duration>` | How long a graceful stop lets running requests finish. The default is `30s`. The process exits as soon as the last request ends. |
 | `http_port`, `https_port` | `http_port <port>` | The ports that scheme-only addresses (`http://example.com`, `https://example.com`) and automatic HTTPS use. The defaults are 80 and 443. |
@@ -1687,7 +1736,7 @@ Caddy nests under `servers { … }` are accepted there.
 | `metrics` | `metrics [{ per_host; observe_catchall_hosts }]` | Turns metrics collection on. Without it, nothing is collected and the scrape endpoints answer empty. `per_host` adds a `host` label for the hosts the configuration serves. |
 | `order` | `order <directive> first\|last\|before <d>\|after <d>` | Moves a directive in the directive order. |
 | `servers` | `servers [<address>] { … }` | Listener options: `protocols`, `trusted_proxies static \| cloudflare …`, `client_ip_headers`, `expected_underscore_headers`, `listener_wrappers { proxy_protocol }`, and `metrics`. An addressed block applies to that one listener and may set only those options. |
-| `storage` | `storage file_system <path>` | The directory of the TLS store. Takes precedence over `PINGCLAIR_TLS_STORE`. Other storage modules are refused. |
+| `storage` | `storage file_system <path> \| { root <path> }` / `storage s3 [<bucket>] { … }` / `storage redis [<host:port>] { … }` | Configures TLS and ACME storage (`v0.3.0-alpha.8` adds `s3`, `redis`, and block-form `file_system`). Takes precedence over `PINGCLAIR_TLS_STORE`. `s3` accepts `bucket`, `region`, `endpoint`/`host`, `prefix`, `access_key`/`access_id`/`access_key_id`, `secret_key`/`secret_access_key`, `session_token`, `use_path_style`/`force_path_style`, `insecure`, `ca_root`, and `timeout`. `redis` accepts `address` or `host`/`port`, `username`, `password`, `db`, `key_prefix`/`prefix`, `tls_enabled`, `tls_ca_root`, and `timeout`. Other storage modules are refused. |
 | `trusted_proxies` | `trusted_proxies [static] <cidr \| private_ranges> ...` or `trusted_proxies cloudflare` | Peers allowed to state the client address in forwarding headers. Inside `servers { … }`, name an `ip_source` module (`static` or `cloudflare`). One line per scope. |
 
 Inside `servers`, `client_ip_headers <field> ...` lists the headers that may
@@ -1726,10 +1775,9 @@ one warning line per failed refresh.
 A few of Caddy's global options are refused by name rather than accepted and
 ignored: `on_demand_tls` (issuance driven by a client handshake, which is an
 explicit non-goal because certificate names are fixed at configuration load
-time) and `filesystem` (named file systems; the local one is the only one
-registered). Each refusal names the option. `servers { timeouts { … } }` is
-refused as well: the spelling for the same limits here is the site-level
-[`limits`](#limits) block.
+time) and unsupported `storage` or `filesystem` modules. Each refusal names
+the option. `servers { timeouts { … } }` is refused as well: the spelling for
+the same limits here is the site-level [`limits`](#limits) block.
 
 **Changed in 0.2.0:**
 

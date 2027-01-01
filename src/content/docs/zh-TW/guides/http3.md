@@ -8,7 +8,7 @@ description: 設定 HTTP/3、確認用戶端使用的協定版本，並了解 QU
 
 HTTP/3 預設開啟：除非全域協定清單排除了 `h3`，否則 HTTPS 網站都會在 UDP 443 啟用 QUIC 監聽器。請檢查回應使用的協定版本；用戶端可能在 HTTP/3 連線失敗後改用 HTTP/2。
 
-📌 本頁描述 **v0.3.0-alpha.6**。
+📌 本頁描述 **v0.3.0-alpha.8**。
 
 ## 🧾 開始之前
 
@@ -107,6 +107,9 @@ HTTP/3 與 HTTP/1.1、HTTP/2 共用政策程式碼，所以路由、匹配器、
 
 | 領域 | 在 HTTP/3 上 |
 | --- | --- |
+| 回應快取 | 與 HTTP/1.1 與 HTTP/2 共用（`v0.3.0-alpha.8`）：使用相同的記憶體儲存區、LRU 預算、single-flight 鎖定、預測器、路由範圍與 Admin `/cache/purge` API。 |
+| `205 Reset Content` | 代理回應的 `205` 本文會在 HTTP/1.1、HTTP/2 與 HTTP/3 一律正確丟棄。 |
+| `send_timeout` 中止 | 因 `send_timeout` 中止停滯 HTTP/3 stream 時，改以 `warn` 等級記錄（`v0.3.0-alpha.8`）。 |
 | 宣告的 request trailers | 與每種協定一樣不轉送：回應確定送出前回 `501`；在 HTTP/3 上，之後則重設 stream。 |
 | 上游回應的 trailers | 與每種協定一樣轉送：來源的狀態與本文會到用戶端，trailer 欄位則被丟棄。 |
 | `CONNECT` | Pingclair 不建立 tunnel。可用的 `host:port` 目標得到附帶 `Allow` 的 `405`；沒有可用連接埠的目標得到 `400`。HTTP/1.1 拒絕後關閉連線。 |
