@@ -96,14 +96,14 @@ opens a new session and a new upstream socket.
 | Option | UDP meaning |
 | --- | --- |
 | `max_connections` | Maximum live client sessions on this listener. UDP listeners share a separate process-wide ceiling of 4096 sessions, so a flood of spoofed sources cannot exhaust TCP admission. A datagram from a new client beyond either limit is dropped. |
-| `proxy_timeout` | Idle timeout of one session. The value must be positive. A `udp/` listener in a Pingclairfile defaults to `30s`. |
+| `proxy_timeout` | Idle timeout of one session. The value must be positive. A `udp/` listener defaults to `30s` in a Pingclairfile and in JSON. |
 | `proxy_buffer_size` | Largest datagram relayed, at most 65507 bytes. Larger datagrams, from a client or from the upstream, are dropped rather than truncated. |
 | `log` | One stream access record for each ended session. |
 
 Memory is bounded by the session limits: each session holds one upstream socket
 and one buffer of `proxy_buffer_size` bytes, and Pingclair does not queue
 datagrams. When a socket cannot accept a datagram immediately, Pingclair drops it, as
-UDP permits. Only `remote_ip` matchers apply, because UDP has no ClientHello. Each session uses one file descriptor.
+UDP permits. Only `remote_ip` matchers apply, because UDP has no ClientHello. Each session uses one file descriptor, and the startup descriptor warning counts them.
 
 UDP source addresses are unauthenticated, and replies go to the source address. A relay in front of an amplifying service such as DNS can be used for reflection, so restrict the listener with `remote_ip` routes. Shutdown ends UDP sessions without draining them.
 
@@ -113,14 +113,15 @@ ignoring them: `tls` matchers, `preread_timeout`, `preread_buffer_size`,
 `proxy_protocol`, `trusted_proxies`, and `dynamic a` upstreams. JSON
 configurations receive the same validation. An upstream that resolves to the
 listener's own address is refused at load time because it would relay each
-datagram back to itself. Loops through two listeners are not detected; the session limits bound them.
+datagram back to itself. Loops through two or more UDP listeners are refused
+as well, and because UDP upstreams resolve only at load or reload, any external
+hop that forwards back to a listener is bounded by the session limits.
 
 Replies leave from the listener's own socket. On a host with several addresses,
 bind the listener to a specific address (`udp/192.0.2.10:5353`) so that replies
 carry the address the client contacted. A UDP listener and a TCP listener can
 use the same port number. A UDP listener cannot share its address with another
-UDP listener, and it does not check the HTTP/3 UDP port, so a conflict with an
-HTTP/3 site on the same port is reported when the socket is bound at startup.
+UDP listener or with the UDP socket of an HTTP/3 site; validation refuses both.
 
 A reload applies route changes to new sessions; established sessions keep their
 upstream socket. Changing a UDP listener's address or limits requires a
