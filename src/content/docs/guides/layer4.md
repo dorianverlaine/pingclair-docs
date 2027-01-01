@@ -101,21 +101,33 @@ opens a new session and a new upstream socket.
 | `log` | One stream access record for each ended session. |
 
 Memory is bounded by the session limits: each session holds one upstream socket
-and one buffer of `proxy_buffer_size` bytes, and Pingclair does not queue
-datagrams. When a socket cannot accept a datagram immediately, Pingclair drops it, as
-UDP permits. Only `remote_ip` matchers apply, because UDP has no ClientHello. Each session uses one file descriptor, and the startup descriptor warning counts them.
+and one reply buffer of `proxy_buffer_size + 1` bytes (the extra byte detects
+truncated replies), and Pingclair does not queue datagrams. When a socket cannot
+accept a datagram immediately, Pingclair drops it, as UDP permits. Only
+`remote_ip` matchers apply, because UDP has no ClientHello. Each session uses
+one file descriptor, each listener holds two (a receive socket and a cloned reply
+handle), and the startup descriptor warning counts them.
 
-UDP source addresses are unauthenticated, and replies go to the source address. A relay in front of an amplifying service such as DNS can be used for reflection, so restrict the listener with `remote_ip` routes. Shutdown ends UDP sessions without draining them.
+UDP source addresses are unauthenticated, and replies go to the source address.
+A relay in front of an amplifying service such as DNS can be used for
+reflection, so restrict the listener with `remote_ip` routes. One listener
+configured with `max_connections 4096` can fill the process-wide UDP ceiling and
+starve other UDP listeners, though TCP admission remains isolated. Shutdown ends
+UDP sessions without draining them, recording them as `cancelled` with their
+final byte counts before exit.
 
 Pingclair refuses TCP-only options on a `udp/` listener by name instead of
-ignoring them: `tls` matchers, `preread_timeout`, `preread_buffer_size`,
+ignoring them: `tls` matchers (including unused definitions in a
+Pingclairfile), `preread_timeout`, `preread_buffer_size`,
 `proxy_connect_timeout`, `proxy_half_close`, inbound and outbound
 `proxy_protocol`, `trusted_proxies`, and `dynamic a` upstreams. JSON
-configurations receive the same validation. An upstream that resolves to the
-listener's own address is refused at load time because it would relay each
-datagram back to itself. Loops through two or more UDP listeners are refused
-as well, and because UDP upstreams resolve only at load or reload, any external
-hop that forwards back to a listener is bounded by the session limits.
+configurations receive the same validation, except that explicit TCP-only fields
+equal to their TCP defaults (such as `proxy_half_close: false`) are accepted so
+serialized configurations remain round-trippable. An upstream that resolves to
+the listener's own address is refused at load time because it would relay each
+datagram back to itself. Loops through two or more UDP listeners are refused as
+well, and because UDP upstreams resolve only at load or reload, any external hop
+that forwards back to a listener is bounded by the session limits.
 
 Replies leave from the listener's own socket. On a host with several addresses,
 bind the listener to a specific address (`udp/192.0.2.10:5353`) so that replies
@@ -125,8 +137,10 @@ UDP listener or with the UDP socket of an HTTP/3 site; validation refuses both.
 
 A reload applies route changes to new sessions; established sessions keep their
 upstream socket. Changing a UDP listener's address or limits requires a
-restart. The `l4_*` metric families and stream access records also cover UDP
-sessions; their `listener` label reads `udp/<address>`.
+restart. The `l4_*` metric families (including
+`l4_upstream_connect_failures_total` for dial failures) and stream access
+records (`protocol: "UDP"`) also cover UDP sessions; their `listener` label
+uses the normalized address `udp/<address>` (for example, `udp/[::]:5353`).
 
 ## 🔌 Route TLS by SNI
 

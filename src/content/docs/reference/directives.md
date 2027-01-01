@@ -840,8 +840,8 @@ proxy options are refused.
 UDP listeners (`udp/:5353 { … }`) route on `remote_ip` only, require
 `proxy udp/<host>:<port>` upstreams, and use `max_connections` as the live
 session cap, `proxy_timeout` as the per-client idle timeout, and
-`proxy_buffer_size` as the datagram size limit (at most 65507 bytes). UDP
-listeners share a separate process-wide ceiling of 4096 sessions, and the Pingclairfile defaults `proxy_timeout` to `30s` on them. Validation refuses `tls`
+`proxy_buffer_size` as the datagram size limit (at most 65507 bytes). UDP listeners share a separate process-wide ceiling of 4096 sessions, and both
+the Pingclairfile and JSON default `proxy_timeout` to `30s` on them. Validation refuses `tls`
 matchers, `preread_timeout`, `preread_buffer_size`, `proxy_connect_timeout`,
 `proxy_half_close`, `proxy_protocol`, `trusted_proxies`, and `dynamic a` on a
 UDP listener, in both the Pingclairfile and JSON. See
@@ -1682,7 +1682,7 @@ Caddy nests under `servers { … }` are accepted there.
 | `geoip2` | `geoip2 { databaseDirectory <dir>; editionID <ids>; db_path <paths...> }` | Configures `.mmdb` databases for site-level [`geoip2_vars`](#geoip2_vars) `{geoip2.*}` lookups. Auto-download and lock options are refused. See [`geoip2`](#geoip2). |
 | `grace_period` | `grace_period <duration>` | How long a graceful stop lets running requests finish. The default is `30s`. The process exits as soon as the last request ends. |
 | `http_port`, `https_port` | `http_port <port>` | The ports that scheme-only addresses (`http://example.com`, `https://example.com`) and automatic HTTPS use. The defaults are 80 and 443. |
-| `layer4` | `layer4 { <address> { … } }` | Raw TCP and UDP listeners with TLS SNI or ALPN and source-IP matchers. See [`layer4`](#layer4). |
+| `layer4` | `layer4 { <address> { … } }` | Raw TCP listeners (with TLS SNI or ALPN and source-IP matchers) and `udp/` listeners (with source-IP matchers). See [`layer4`](#layer4). |
 | `log` | `log [<name>] { … }` | An unnamed block configures the process log; a named block declares an access-log channel ([`log`](#log)). |
 | `metrics` | `metrics [{ per_host; observe_catchall_hosts }]` | Turns metrics collection on. Without it, nothing is collected and the scrape endpoints answer empty. `per_host` adds a `host` label for the hosts the configuration serves. |
 | `order` | `order <directive> first\|last\|before <d>\|after <d>` | Moves a directive in the directive order. |

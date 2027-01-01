@@ -87,15 +87,19 @@ Pingclair 為每個用戶端位址與連接埠維護一個工作階段。用戶�
 | `proxy_buffer_size` | 可轉送的最大資料包，上限 65507 位元組。更大的資料包（無論來自用戶端或上游）會被丟棄，而不是被截斷後轉送。 |
 | `log` | 每個結束的工作階段產生一筆串流存取記錄。 |
 
-記憶體由工作階段上限界定：每個工作階段持有一個上游通訊端與一個 `proxy_buffer_size` 位元組的緩衝區，
-Pingclair 不會為資料包排隊。通訊端無法立即接受資料包時，Pingclair 會丟棄它，這是 UDP 允許的行為。
-由於 UDP 沒有 ClientHello，只有 `remote_ip` 匹配器適用。每個工作階段使用一個檔案描述元，啟動時的描述元警告會計入它們。
+記憶體由工作階段上限界定：每個工作階段持有一個上游通訊端與一個 `proxy_buffer_size + 1` 位元組的回覆緩衝區
+（多出的 1 位元組用來偵測被截斷的回覆），Pingclair 不會為資料包排隊。通訊端無法立即接受資料包時，
+Pingclair 會丟棄它，這是 UDP 允許的行為。由於 UDP 沒有 ClientHello，只有 `remote_ip` 匹配器適用。
+每個工作階段使用一個檔案描述元，每個監聽器持有兩個（接收通訊端與複製的回覆控制代碼），啟動時的描述元警告會計入它們。
 
-UDP 來源位址未經驗證，而回覆會送往該來源位址。位於 DNS 等放大型服務前方的轉送可能被用於反射攻擊，因此請以 `remote_ip` 路由限制監聽器。關閉時 UDP 工作階段會直接結束，不會排空。
+UDP 來源位址未經驗證，而回覆會送往該來源位址。位於 DNS 等放大型服務前方的轉送可能被用於反射攻擊，
+因此請以 `remote_ip` 路由限制監聽器。單一設定 `max_connections 4096` 的 UDP 監聽器可耗盡全程序 UDP 上限並排擠其他 UDP 監聽器，
+但 TCP 准入仍保持隔離。關閉時 UDP 工作階段不會排空，會直接結束並以 `cancelled` 與最終位元組數寫入記錄。
 
-在 `udp/` 監聽器上，Pingclair 會依名稱拒絕僅限 TCP 的選項，而不是忽略它們：`tls` 匹配器、
+在 `udp/` 監聽器上，Pingclair 會依名稱拒絕僅限 TCP 的選項，而不是忽略它們：`tls` 匹配器（包含 Pingclairfile 中未被引用的定義）、
 `preread_timeout`、`preread_buffer_size`、`proxy_connect_timeout`、`proxy_half_close`、
-入站與出站 `proxy_protocol`、`trusted_proxies`，以及 `dynamic a` 上游。JSON 設定使用相同的驗證。
+入站與出站 `proxy_protocol`、`trusted_proxies`，以及 `dynamic a` 上游。JSON 設定使用相同的驗證，
+但為了讓序列化後的設定可以來回載入，等於 TCP 預設值的明確欄位（例如 `proxy_half_close: false`）仍會被接受。
 解析到監聽器自身位址的上游會在載入時被拒絕，因為它會把每個資料包轉回自己。經過兩個以上 UDP 監聽器的迴圈同樣會被拒絕；由於 UDP 上游只在載入或重新載入時解析，若由外部跳點轉回監聽器，則由工作階段上限約束。
 
 回覆由監聽器自己的通訊端送出。主機有多個位址時，請把監聽器綁定到特定位址
@@ -103,7 +107,8 @@ UDP 來源位址未經驗證，而回覆會送往該來源位址。位於 DNS �
 UDP 監聽器不能與另一個 UDP 監聽器或 HTTP/3 站台的 UDP 通訊端共用位址，驗證時兩者都會被拒絕。
 
 重新載入會把路由變更套用到新的工作階段；既有工作階段保留其上游通訊端。變更 UDP 監聽器的位址或限制需要重新啟動。
-`l4_*` 指標系列與串流存取記錄也涵蓋 UDP 工作階段，其 `listener` 標籤為 `udp/<address>`。
+`l4_*` 指標系列（撥號失敗計入 `l4_upstream_connect_failures_total`）與串流存取記錄（`protocol: "UDP"`）也涵蓋 UDP 工作階段，
+其 `listener` 標籤為正規化位址 `udp/<address>`（例如 `udp/[::]:5353`）。
 
 ## 🔌 依 SNI 路由 TLS
 

@@ -58,7 +58,7 @@ Pingclairfile 接受[指令參考](/zh-TW/reference/directives/)列出的 Caddyf
 - 無法載入第三方 Go Caddy 外掛，也不支援原生 Caddy JSON application schema。系統仍會辨識約 40 個常見的第三方模組指令、全域選項與匹配器，並依序回報內建替代寫法、追蹤 issue、程序外方案或明確拒絕原因，不會回報為拼寫錯誤；`pingclair adapt --report` 可一次盤點整份檔案或目錄中的這類項目。
 - 按需 TLS（`on_demand_tls` 與 `tls { on_demand }`）仍屬刻意拒絕項目；自訂 ACME 目錄、信任根憑證與 `preferred_chains` 則如指令參考所述提供支援。
 - 目前版本不轉送 HTTP request trailers，也不提供零中斷的程序重新啟動。
-- `layer4` 是有界的 TCP 子集，不是完整的 caddy-l4 語法相容性。
+- `layer4` 是有界的 TCP 與 UDP 子集，不是完整的 caddy-l4 語法相容性。
 
 ## 🔌 Layer 4 邊界
 
@@ -66,14 +66,13 @@ Layer 4 監聽器轉送 TCP 串流，並在 v0.3.0-alpha.7 之後支援 UDP 資�
 
 - UDP 工作階段只支援 `remote_ip` 匹配，不支援 PROXY protocol、動態上游或健康檢查；
 - 不支援 TLS termination；
-- Layer 4 監聽器不支援入站（inbound）PROXY protocol（連往上游的出站 PROXY protocol v1 與 v2 已支援）；
 - `layer4` 不提供萬用字元 SNI 匹配器；
 - 每個區塊只能有一個監聽位址；
 - 每條路由只能有一個靜態或動態上游；
 - 每條路由只能有一個 `proxy` 處理常式；以及
 - 不提供主動健康檢查或加權負載平衡。
 
-其餘 caddy-l4 能力（上游集區、主動健康檢查與入站 Layer 4 PROXY protocol）記錄於
+其餘 caddy-l4 能力（上游集區與主動健康檢查）記錄於
 [#347](https://github.com/dorianverlaine/pingclair/issues/347)。
 
 ## ⚠️ 其他已知限制
