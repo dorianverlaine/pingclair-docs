@@ -62,9 +62,9 @@ Pingclairfile 接受[指令參考](/zh-TW/reference/directives/)列出的 Caddyf
 
 ## 🔌 Layer 4 邊界
 
-Layer 4 監聽器僅支援 TCP。目前限制如下：
+Layer 4 監聽器轉送 TCP 串流，並在 v0.3.0-alpha.7 之後支援 UDP 資料包（`udp/` 監聽器）。目前限制如下：
 
-- 不支援 UDP；
+- UDP 工作階段只支援 `remote_ip` 匹配，不支援 PROXY protocol、動態上游或健康檢查；
 - 不支援 TLS termination；
 - Layer 4 監聽器不支援入站（inbound）PROXY protocol（連往上游的出站 PROXY protocol v1 與 v2 已支援）；
 - `layer4` 不提供萬用字元 SNI 匹配器；
@@ -73,7 +73,7 @@ Layer 4 監聽器僅支援 TCP。目前限制如下：
 - 每條路由只能有一個 `proxy` 處理常式；以及
 - 不提供主動健康檢查或加權負載平衡。
 
-其餘 caddy-l4 能力（UDP、上游集區、主動健康檢查與入站 Layer 4 PROXY protocol）記錄於
+其餘 caddy-l4 能力（上游集區、主動健康檢查與入站 Layer 4 PROXY protocol）記錄於
 [#347](https://github.com/dorianverlaine/pingclair/issues/347)。
 
 ## ⚠️ 其他已知限制

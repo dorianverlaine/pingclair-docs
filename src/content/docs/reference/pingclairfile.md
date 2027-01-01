@@ -93,8 +93,9 @@ session log:
 ```
 
 The block uses a caddy-l4-style structure and nginx stream terminology for
-timeouts and buffers. It is a bounded TCP subset: one listener address per
-block, one upstream per route, and no TLS termination, UDP, or PROXY protocol.
+timeouts and buffers. It is a bounded subset: one listener address per
+block (with an optional `udp/` prefix for datagram relay), one upstream per
+route, and no TLS termination.
 See [Route TCP with Layer 4](/guides/layer4/) and the
 [directive reference](/reference/directives/#layer4).
 
