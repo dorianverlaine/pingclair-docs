@@ -33,7 +33,7 @@ TLS 不會在此終止。上游收到用戶端的 ClientHello 並執行握手。
 
 ## 📌 語法相容性
 
-設定沿用 caddy-l4 `layer4` 區塊的結構。下表列出 `v0.3.0-alpha.6` 接受的
+設定沿用 caddy-l4 `layer4` 區塊的結構。下表列出 `v0.3.0-alpha.8` 接受的
 形式：
 
 | 形式 | 支援 |
@@ -44,7 +44,8 @@ TLS 不會在此終止。上游收到用戶端的 ClientHello 並執行握手。
 | `route [@name …] { proxy … }` | 支援。路由依宣告順序評估，第一條符合的路由優先。 |
 | `proxy host:port` | 支援一個靜態來源。靜態主機名稱只在載入或重新載入時解析。 |
 | `proxy { upstream host:port; proxy_protocol v1\|v2 }`／`proxy host:port { proxy_protocol v1\|v2 }` | 支援在靜態 `upstream` 或 `dynamic a` 路由輸出 HAProxy PROXY protocol v1 或 v2 標頭。 |
-| `udp/:5353 { … }` 形式的位址區塊 | 在 `v0.3.0-alpha.7` 之後支援 UDP。`udp/` 前綴沿用 caddy-l4；`tcp/` 可接受，且為預設。見[轉送 UDP 資料包](#-轉送-udp-資料包)。 |
+| `:8443 proxy_protocol { … }`／`trusted_proxies` | 支援在 TCP 監聽器解析入站 HAProxy PROXY protocol v1 與 v2 標頭，可搭配靜態範圍、`private_ranges` 或 `cloudflare`。 |
+| `udp/:5353 { … }` 形式的位址區塊 | 在 `v0.3.0-alpha.8` 之後的 `main` 支援 UDP。`udp/` 前綴沿用 caddy-l4；`tcp/` 可接受，且為預設。見[轉送 UDP 資料包](#-轉送-udp-資料包)。 |
 | `proxy udp/host:port` | `udp/` 監聽器必須使用。TCP 監聽器上的 `udp/` 上游，以及 `udp/` 監聽器上沒有前綴的上游，都會被拒絕。 |
 | `proxy { dynamic a { … } }` | Pingclair 用於背景 DNS 重新整理的擴充形式，不是通用的 caddy-l4 處理常式。 |
 | 其他 caddy-l4 匹配器、處理常式與 proxy 選項 | 驗證時拒絕。 |
@@ -55,7 +56,7 @@ TLS 不會在此終止。上游收到用戶端的 ClientHello 並執行握手。
 
 ## 📨 轉送 UDP 資料包
 
-位址以 `udp/` 開頭的監聽器會綁定 UDP 通訊端，並雙向轉送資料包。此功能在 **v0.3.0-alpha.7**
+位址以 `udp/` 開頭的監聽器會綁定 UDP 通訊端，並雙向轉送資料包。此功能在 **v0.3.0-alpha.8**
 之後提供。轉送不解讀酬載，因此可承載 DNS、syslog、WireGuard 或其他資料包協定。
 
 ```caddyfile
@@ -252,6 +253,32 @@ Layer 4 大小使用二進位的 `k` 與 `m` 單位。沒有接尾字元的時�
 請使用 `dynamic a`。未設定 `allow_ip` 時，動態來源只接受公網單播目的地；內部 DNS
 來源必須明確列出 CIDR。
 
+## 🪪 接受入站 PROXY protocol 標頭
+
+在 Layer 4 TCP 監聽器上，使用 `proxy_protocol` 監聽器修飾字或區塊啟用入站 HAProxy PROXY protocol v1 與 v2 解析（`v0.3.0-alpha.8`）。Layer 4 監聽器永遠不會繼承 HTTP `global.trusted_proxies`；所有受信任來源都必須在該監聽器上明確宣告：
+
+```caddyfile
+{
+    layer4 {
+        :8443 proxy_protocol {
+            trusted_proxies cloudflare {
+                interval 1h
+                timeout 15s
+            }
+
+            @app tls sni app.example.com
+            route @app {
+                proxy 127.0.0.1:9443
+            }
+        }
+    }
+}
+```
+
+受信任的對端也可透過 `trusted_proxies [static] <ip|cidr|private_ranges>...` 或 `proxy_protocol { allow <ip|cidr|private_ranges>...; timeout 5s; fallback_policy require }` 設定（預設標頭逾時為 `5s`）。Pingclair 會在取得 `max_connections` 許可或建立工作階段任務前拒絕未受信任的傳輸對端，在 TLS ClientHello 預讀前移除 PROXY 標頭（不計入 `bytes_received` 與 `l4_bytes_total`），並將正規化後的用戶端位址傳給 `blocked_ips`、`remote_ip` 匹配器、存取記錄與出站 `proxy_protocol` 串接。標頭解析錯誤與逾時會記錄於 `l4_preread_failures_total{reason="proxy_protocol"}`。
+
+使用 `trusted_proxies cloudflare` 時，Layer 4 會與 HTTP 共用同一個去重後的 `ArcSwap` CIDR 來源，且在初始快照為空時維持 fail closed。
+
 ## 🪪 以 PROXY protocol 轉送用戶端位址
 
 若要在轉送原始 TCP 流量到 Stalwart 等後端伺服器時保留用戶端來源 IP，請在
@@ -361,7 +388,7 @@ openssl s_client \
 ## 🚫 Alpha 邊界
 
 Layer 4 不支援 TLS 終止、透過 `layer4` 的萬用字元 SNI 比對，或加權負載平衡。
-UDP 轉送需要 `v0.3.0-alpha.7` 之後的版本。
+UDP 轉送需要 `v0.3.0-alpha.8` 之後的版本。
 
 每個監聽器區塊指定一個位址，每條路由指定一個靜態或動態上游，路由區塊內只有一個
 `proxy` 處理常式。語法沿用 caddy-l4 `layer4` 區塊的結構，但這是刻意限定範圍的

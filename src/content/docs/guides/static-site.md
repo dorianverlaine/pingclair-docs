@@ -10,7 +10,7 @@ This page explains how to serve a directory with `root` and `file_server`,
 configure compression and cache headers, and support range requests and
 single-page applications.
 
-📌 This page describes **v0.3.0-alpha.6**.
+📌 This page describes **v0.3.0-alpha.8**.
 
 ## 🧾 Before you start
 
@@ -139,6 +139,49 @@ http://:8080 {
 
 The listing names the entries: `/assets/` shows `big.txt` under an `Index of`
 heading. Enable `browse` only for directories intended to have public listings.
+
+## 🗄️ Serve from named and S3 filesystems
+
+Starting with **v0.3.0-alpha.8**, `file_server` can read from a named backend
+declared in the global options block (`local` or read-only `s3`):
+
+```caddyfile
+{
+    filesystem assets s3 {
+        bucket my-static-assets
+        region us-east-1
+        prefix site
+    }
+}
+
+example.com {
+    file_server {
+        fs assets
+        browse
+    }
+}
+```
+
+You can also select a backend per route with the `fs <name>` shorthand (which
+sets `{http.vars.fs}`):
+
+```caddyfile
+example.com {
+    handle /cdn/* {
+        fs assets
+        file_server
+    }
+}
+```
+
+The read-only `s3` backend supports SigV4-signed `Range` requests, `ETag` and
+`Last-Modified`, `.etag` and precompressed sidecars, and virtual directory
+`308` redirects, `index.html`, and `browse` listings (up to `10,000` entries
+per directory). Remote backend failures return `500` rather than falling
+through or reporting `404`. Credentials (`access_key`, `secret_key`,
+`session_token`) are masked in `Debug` output and Admin `/config` reads. See
+[`filesystem`](/reference/directives/#global-options) in Global options and
+[`file_server`](/reference/directives/#file_server) for every accepted option.
 
 ## 🔒 Hiding files
 

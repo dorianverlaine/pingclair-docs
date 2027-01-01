@@ -1,15 +1,15 @@
 ---
 title: 專案狀態
 h1_emoji: '📌'
-description: v0.3.0-alpha.6 預覽版支援的內容、刻意拒絕的設定、已知限制，以及升級前的準備。
+description: v0.3.0-alpha.8 預覽版支援的內容、刻意拒絕的設定、已知限制，以及升級前的準備。
 ---
 
-本頁說明 **v0.3.0-alpha.6** 的行為與已知限制。這是 0.3 系列的第六個預覽版，適用於
+本頁說明 **v0.3.0-alpha.8** 的行為與已知限制。這是 0.3 系列的第八個預覽版，適用於
 開發或預備環境；正式環境請先使用最新穩定版。
 
-## 📌 0.3.0-alpha.6 預覽版
+## 📌 0.3.0-alpha.8 預覽版
 
-`v0.3.0-alpha.6` 是預覽版。最新穩定版仍是 **v0.2.5**；`latest` 安裝與容器標籤
+`v0.3.0-alpha.8` 是預覽版。最新穩定版仍是 **v0.2.6**；`latest` 安裝與容器標籤
 繼續跟隨穩定版。[CHANGELOG](https://github.com/dorianverlaine/pingclair/blob/main/CHANGELOG.md)
 記錄完整變更與升級說明。
 
@@ -31,21 +31,28 @@ description: v0.3.0-alpha.6 預覽版支援的內容、刻意拒絕的設定、�
 - 與壓縮管線在壓縮前融合的有界串流回應本文替換（`replace` 與 `replace_status`），涵蓋 HTTP/1.1、HTTP/2 與 HTTP/3（`alpha.5`）；
 - 以簽發者為範圍的公開 ACME 憑證三檔目錄結構（`certificates/<issuer_key>/<site>/<site>.{crt,key,json}`），搭配可重複執行的啟動期遷移（`alpha.6`）；
 - 選用的全域 `cert_export_dir <path>` 原子 PEM 成對匯出（`fullchain.pem` 與 `privkey.pem`）（`alpha.6`）；以及
-- 透過 `acme_ca`、`acme_ca_root`、`preferred_chains` 與網站層級 `tls { ca; ca_root; preferred_chains }` 支援自訂 ACME CA 目錄、信任根憑證與替代憑證鏈選擇（`alpha.6`）。
+- 透過 `acme_ca`、`acme_ca_root`、`preferred_chains` 與網站層級 `tls { ca; ca_root; preferred_chains }` 支援自訂 ACME CA 目錄、信任根憑證與替代憑證鏈選擇（`alpha.6`）；
+- 安全性強化與預設 fail-closed 規則：涵蓋回應快取動態標頭隔離、`proxy_protocol` 搭配 HTTP/3 拒絕、`tls.client_auth` 伺服器拒絕明文監聽器、非 loopback 明文 Admin API 拒絕、JWT 必填 `issuer`／`audience`、單射 `-<16hex>` ACME 簽發者目錄鍵，以及供應鏈建置證明（`alpha.7`）；
+- HTTP/3 共用回應快取，與 HTTP/1.1 與 HTTP/2 共用記憶體儲存區、驅逐預算、預測器、鎖定與 `/cache/purge` API（`alpha.8`）；
+- 具名唯讀檔案系統後端（`filesystem <name> local|s3`）、路由簡寫 `fs <name>` 與 `file_server { fs <name> }`（`alpha.8`）；
+- 共用 S3 與 Redis TLS 儲存後端（`storage s3` 與 `storage redis`），並支援區塊形式 `storage file_system { root <path> }`（`alpha.8`）；
+- 透過 `pingclair.socket` 與 `systemd` `LISTEN_FDS` socket activation 實現零中斷程序重新啟動（`alpha.8`）；
+- Layer 4 TCP 監聽器的入站 HAProxy PROXY protocol v1 與 v2 解析，並支援 `trusted_proxies cloudflare`（`alpha.8`）；以及
+- 出站後量子 TLS 金鑰交換（`X25519MLKEM768`）、macOS 與 FreeBSD `x86_64` 發行封存檔（含 target-triple 檔名與 Cosign `.pem`／`.sig` 簽章）、無 SNI 時提供 IP 字面憑證、TLS 儲存目錄 `0700` 權限、`trust_pool file` 路徑解析、`dns exec` 環境變數封鎖清單、萬用字元標頭刪除、`205` 本文丟棄、`5xx` 錯誤變數、裸 `{name}` `map` 簡寫、`adapt --report` 未知指令回報、`http://` Admin URL、FastCGI `split` 驗證，以及預設 DNS-01 傳播等待（`alpha.8`）。
 
 ## ✅ 預覽版支援範圍
 
 | 領域 | 支援 |
 | --- | --- |
-| HTTP | 以同一份設定提供 HTTP/1.1、HTTP/2 與 HTTP/3，並支援串流 `replace` 與 `replace_status`。 |
-| TLS | 公開 ACME 憑證、自訂 ACME CA（含信任根憑證與 `preferred_chains`）、三檔簽發者目錄儲存、選用 `cert_export_dir` PEM 匯出、持續保存的內部憑證授權單位、手動憑證檔案，以及 Layer 4 監聽器的 TLS 直通；僅在有監聽器終止 TLS 時才初始化憑證儲存區。 |
-| 靜態檔案 | 壓縮、range、條件式請求、預先壓縮檔案與 Markdown 協商。 |
-| 反向代理 | 多個上游、負載平衡政策、健康檢查、重試、斷路器、有界過載佇列、出站 `proxy_protocol` v1/v2，以及 `trusted_proxies cloudflare`。 |
+| HTTP | 以同一份設定提供 HTTP/1.1、HTTP/2 與 HTTP/3，並支援串流 `replace`、`replace_status` 與 HTTP/3 共用回應快取。 |
+| TLS | 公開 ACME 憑證、自訂 ACME CA（含信任根憑證與 `preferred_chains`）、三檔簽發者目錄儲存（`0700` 目錄權限與單射簽發者鍵）、共用 `storage s3` 與 `storage redis` 後端、選用 `cert_export_dir` PEM 匯出、無 SNI 時提供 IP 字面憑證、持續保存的內部憑證授權單位、手動憑證檔案，以及 Layer 4 監聽器的 TLS 直通；僅在有監聽器終止 TLS 時才初始化憑證儲存區。 |
+| 靜態檔案 | 壓縮、range、條件式請求、預先壓縮檔案、Markdown 協商、具名 `local` 與唯讀 `s3` 檔案系統後端，以及 `fs <name>` 選取。 |
+| 反向代理 | 多個上游、負載平衡政策、健康檢查、重試、斷路器、有界過載佇列、共用 H1/H2/H3 回應快取、出站後量子 TLS（`X25519MLKEM768`）、出站 `proxy_protocol` v1/v2，以及 `trusted_proxies cloudflare`。 |
 | FastCGI | HTTP/1.1、HTTP/2 與 HTTP/3 上的 `php_fastcgi`。 |
-| Layer 4 | 依 TLS SNI、ALPN 或來源位址路由 TCP；靜態與動態 DNS 上游；出站 `proxy_protocol` v1/v2；有界准入與轉送；記錄與指標。 |
+| Layer 4 | 依 TLS SNI、ALPN 或來源位址路由 TCP；搭配靜態範圍或 `cloudflare` 的入站 `proxy_protocol` v1/v2；靜態與動態 DNS 上游；出站 `proxy_protocol` v1/v2；有界准入與轉送；記錄與指標。 |
 | 可觀測性 | 結構化 JSON 與 `format transform` 存取記錄、路由範圍 `trace` 記錄、程序記錄，以及 HTTP 與 Layer 4 的 Prometheus 指標。 |
-| 管理 | Admin API 讀取、設定載入、重新載入與同步 `pc service reload`。 |
-| 設定 | Caddyfile 結構，涵蓋 `jwt`、`maxmind_geolocation`、`geoip2`/`geoip2_vars`、IDN 正規化、`{ allow_empty }` 選項，以及 Caddy 未定義能力所採用的 nginx 名稱。 |
+| 管理 | Admin API 讀取、設定載入、重新載入、同步 `pc service reload`，以及透過 `systemd` `LISTEN_FDS` socket activation 的零中斷重新啟動。 |
+| 設定 | Caddyfile 結構，涵蓋 `jwt`、`maxmind_geolocation`、`geoip2`/`geoip2_vars`、`filesystem`/`fs`、IDN 正規化、`{ allow_empty }` 選項，以及 Caddy 未定義能力所採用的 nginx 名稱。 |
 
 ## 🛡️ 伺服器刻意拒絕的名稱
 
@@ -57,12 +64,12 @@ Pingclairfile 接受[指令參考](/zh-TW/reference/directives/)列出的 Caddyf
 
 - 無法載入第三方 Go Caddy 外掛，也不支援原生 Caddy JSON application schema。系統仍會辨識約 40 個常見的第三方模組指令、全域選項與匹配器，並依序回報內建替代寫法、追蹤 issue、程序外方案或明確拒絕原因，不會回報為拼寫錯誤；`pingclair adapt --report` 可一次盤點整份檔案或目錄中的這類項目。
 - 按需 TLS（`on_demand_tls` 與 `tls { on_demand }`）仍屬刻意拒絕項目；自訂 ACME 目錄、信任根憑證與 `preferred_chains` 則如指令參考所述提供支援。
-- 目前版本不轉送 HTTP request trailers，也不提供零中斷的程序重新啟動。
+- 目前版本不轉送 HTTP request trailers。零中斷的程序重新啟動需要啟用 `pingclair.socket`（`systemd` `LISTEN_FDS` socket activation）；未啟用時會退回一般監聽器綁定。
 - `layer4` 是有界的 TCP 與 UDP 子集，不是完整的 caddy-l4 語法相容性。
 
 ## 🔌 Layer 4 邊界
 
-Layer 4 監聽器轉送 TCP 串流，並在 v0.3.0-alpha.7 之後支援 UDP 資料包（`udp/` 監聽器）。目前限制如下：
+Layer 4 監聽器轉送 TCP 串流，並在 `v0.3.0-alpha.8` 之後的 `main` 支援 UDP 資料包（`udp/` 監聽器）。目前限制如下：
 
 - UDP 工作階段只支援 `remote_ip` 匹配，不支援 PROXY protocol、動態上游或健康檢查；
 - 不支援 TLS termination；
@@ -82,12 +89,8 @@ Layer 4 監聽器轉送 TCP 串流，並在 v0.3.0-alpha.7 之後支援 UDP 資�
   ([#296](https://github.com/dorianverlaine/pingclair/issues/296))。
 - 未宣告的 HTTP/1 請求尾部欄位會被丟棄，可能遺失 `aws-chunked` 校驗碼
   ([#257](https://github.com/dorianverlaine/pingclair/issues/257))。
-- 回應快取不在 HTTP/3 路徑儲存或提供回應
-  ([#297](https://github.com/dorianverlaine/pingclair/issues/297))。
 - 上游 `103 Early Hints` 會到達 HTTP/1.1 與 HTTP/3 用戶端；HTTP/2 路徑仍會丟棄
   ([#207](https://github.com/dorianverlaine/pingclair/issues/207))。
-- 程序重新啟動仍有 listener handoff 空窗；支援的政策變更應使用 reload
-  ([#294](https://github.com/dorianverlaine/pingclair/issues/294))。
 - OpenTelemetry tracing 尚未提供，需先完成額外負擔量測
   ([#341](https://github.com/dorianverlaine/pingclair/issues/341))。
 
@@ -95,7 +98,7 @@ Layer 4 監聽器轉送 TCP 串流，並在 v0.3.0-alpha.7 之後支援 UDP 資�
 
 ## 🔁 升級至此預覽版
 
-預設安裝器仍會選取最新穩定版。安裝精確的 `v0.3.0-alpha.6` 二進位檔或容器標籤、
+預設安裝器仍會選取最新穩定版。安裝精確的 `v0.3.0-alpha.8` 二進位檔或容器標籤、
 驗證預備設定及保留回退路徑，見[升級與移除](/zh-TW/start/upgrade/)。
 
 ## 🐛 回報問題

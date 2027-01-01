@@ -12,7 +12,7 @@ pingclair <command> [<args…>]
 
 角括號代表必填的值，方括號代表選填的值，`…` 代表可以重複的值。每個命令都支援 `--help`，`pingclair help <command>` 會印出相同的內容。不帶命令執行二進位檔，會印出命令清單。
 
-📌 本頁描述 **v0.3.0-alpha.6**。
+📌 本頁描述 **v0.3.0-alpha.8**。
 
 安裝程式也會把二進位檔連結為 `pc`，所以下面每個命令都有兩個字母的簡寫：`pc validate`、`pc service reload` 等等。兩者是同一個程式：`pc` 是符號連結，不是第二個二進位檔。
 
@@ -319,7 +319,7 @@ sudo pingclair validate /etc/Pingclair/Pingclairfile
 
 `--pretty` 會為 JSON 加上縮排。`adapt` 一律先驗證，`--validate` 仍被接受但不改變行為。匯出格式的匹配器改用標記表示法，`handle` 容器稱為 `pipeline`，重試政策為單一 predicate；舊格式仍可載入。
 
-加上 `--report` 時，`adapt` 會掃描整份 Pingclairfile、設定目錄或 `-c -` 標準輸入串流，不在第一個阻斷項目就停止，改為印出第三方 Caddy 模組診斷清單（區分 `native`、`tracked`、`out-of-process` 與 `refused`）而不是 JSON；只要仍有阻斷項目或驗證失敗，結束碼就會是非零值。
+加上 `--report` 時，`adapt` 會掃描整份 Pingclairfile、設定目錄或 `-c -` 標準輸入串流，不在第一個阻斷項目就停止，改為印出第三方 Caddy 模組診斷清單（區分 `native`、`tracked`、`out-of-process` 與 `refused`）以及未知指令（`v0.3.0-alpha.8`）而不是 JSON；只要仍有阻斷項目或驗證失敗，結束碼就會是非零值。
 
 **0.2.0 變更**：`adapt` 在印出之前一律會驗證，所以結束碼 0 代表這個建置能載入結果。`--validate` 仍會被接受，但不會改變任何事。
 
@@ -385,7 +385,7 @@ pingclair hash-password --algorithm argon2id
 
 ## pingclair version
 
-發行版印出自己的標記，例如 `v0.3.0-alpha.6`。`main` 建置印出 `v0.0.0-dev+<commit>`，沒有 git checkout 時為 `v0.0.0-dev`。`build-info` 與 `list-modules --versions` 使用相同字串。
+發行版印出自己的標記，例如 `v0.3.0-alpha.8`。`main` 建置印出 `v0.0.0-dev+<commit>`，沒有 git checkout 時為 `v0.0.0-dev`。`build-info` 與 `list-modules --versions` 使用相同字串。
 
 ```bash
 pingclair version

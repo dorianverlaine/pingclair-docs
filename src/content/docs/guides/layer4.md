@@ -41,7 +41,7 @@ application-protocol content remain opaque bytes at this layer.
 ## 📌 Syntax compatibility
 
 The configuration follows the shape of a caddy-l4 `layer4` block. This table
-identifies the forms that `v0.3.0-alpha.6` accepts:
+identifies the forms that `v0.3.0-alpha.8` accepts:
 
 | Form | Support |
 | --- | --- |
@@ -51,7 +51,8 @@ identifies the forms that `v0.3.0-alpha.6` accepts:
 | `route [@name …] { proxy … }` | Supported. Routes follow declaration order and the first match wins. |
 | `proxy host:port` | Supported with one static source. A static hostname is resolved at load or reload. |
 | `proxy { upstream host:port; proxy_protocol v1\|v2 }` / `proxy host:port { proxy_protocol v1\|v2 }` | Supported for outbound HAProxy PROXY protocol v1 or v2 headers on static `upstream` or `dynamic a` routes. |
-| An address block such as `udp/:5353 { … }` | Supported for UDP after `v0.3.0-alpha.7`. The `udp/` prefix follows caddy-l4; `tcp/` is accepted and is the default. See [Relay UDP datagrams](#-relay-udp-datagrams). |
+| `:8443 proxy_protocol { … }` / `trusted_proxies` | Supported on TCP listeners for inbound HAProxy PROXY protocol v1 and v2 headers, with static ranges, `private_ranges`, or `cloudflare`. |
+| An address block such as `udp/:5353 { … }` | Supported for UDP on `main` after `v0.3.0-alpha.8`. The `udp/` prefix follows caddy-l4; `tcp/` is accepted and is the default. See [Relay UDP datagrams](#-relay-udp-datagrams). |
 | `proxy udp/host:port` | Required on a `udp/` listener. A `udp/` upstream on a TCP listener, and an upstream without the prefix on a `udp/` listener, are refused. |
 | `proxy { dynamic a { … } }` | A Pingclair extension for background DNS refresh. It is not a general caddy-l4 handler. |
 | Other caddy-l4 matchers, handlers, and proxy options | Refused during validation. |
@@ -64,7 +65,7 @@ share a single listener.
 ## 📨 Relay UDP datagrams
 
 A listener whose address starts with `udp/` binds a UDP socket and relays
-datagrams in both directions. It is available after **v0.3.0-alpha.7**. The
+datagrams in both directions. It is available on `main` after **v0.3.0-alpha.8**. The
 relay does not interpret the payload, so it carries DNS, syslog, WireGuard, or
 any other datagram protocol.
 
@@ -293,6 +294,45 @@ DNS record changes without a configuration reload. Without `allow_ip`, a
 dynamic source accepts public unicast destinations only; an internal DNS
 source requires an explicit CIDR.
 
+## 🪪 Accept inbound PROXY protocol headers
+
+On a Layer 4 TCP listener, enable inbound HAProxy PROXY protocol v1 and v2
+parsing with the `proxy_protocol` listener modifier or block (`v0.3.0-alpha.8`).
+Pingclair never inherits HTTP `global.trusted_proxies` on Layer 4 listeners;
+every trusted source must be declared on the listener itself:
+
+```caddyfile
+{
+    layer4 {
+        :8443 proxy_protocol {
+            trusted_proxies cloudflare {
+                interval 1h
+                timeout 15s
+            }
+
+            @app tls sni app.example.com
+            route @app {
+                proxy 127.0.0.1:9443
+            }
+        }
+    }
+}
+```
+
+Trusted peers can also be configured using `trusted_proxies [static] <ip|cidr|private_ranges>...`
+or a `proxy_protocol { allow <ip|cidr|private_ranges>...; timeout 5s; fallback_policy require }`
+block (default header timeout is `5s`). Pingclair drops untrusted transport
+peers before acquiring `max_connections` permits or spawning session tasks,
+strips the PROXY header before TLS ClientHello preread (excluding it from
+`bytes_received` and `l4_bytes_total`), and feeds the canonicalized client
+address into `blocked_ips`, `remote_ip` matchers, access logs, and outbound
+`proxy_protocol` chaining. Header parse errors and timeouts are recorded under
+`l4_preread_failures_total{reason="proxy_protocol"}`.
+
+When `trusted_proxies cloudflare` is used, Layer 4 shares the single
+deduplicated `ArcSwap` CIDR feed with HTTP and fails closed while the initial
+snapshot is empty.
+
 ## 🪪 Forward client addresses with PROXY protocol
 
 To preserve client IP addresses when forwarding TCP traffic to backends such as
@@ -415,8 +455,7 @@ Layer 4 configuration in service.
 ## 🚫 Alpha boundaries
 
 Layer 4 does not support TLS termination, wildcard SNI matching through
-`layer4`, or weighted load balancing. UDP relay requires a version after
-`v0.3.0-alpha.7`.
+`layer4`, or weighted load balancing. UDP relay requires a version after `v0.3.0-alpha.8`.
 
 Each listener block names one address, each route names one static or dynamic
 upstream, and each route body contains one `proxy` handler. The syntax follows

@@ -1,17 +1,17 @@
 ---
 title: Project status
 h1_emoji: '📌'
-description: What the v0.3.0-alpha.6 preview supports, what it refuses by design, which limitations remain, and how to prepare for an upgrade.
+description: What the v0.3.0-alpha.8 preview supports, what it refuses by design, which limitations remain, and how to prepare for an upgrade.
 ---
 
 This page identifies the behavior and known limitations of
-**v0.3.0-alpha.6**, the sixth preview of the 0.3 line. Read it before using the
+**v0.3.0-alpha.8**, the eighth preview of the 0.3 line. Read it before using the
 preview outside a development or staging deployment.
 
-## 📌 The 0.3.0-alpha.6 preview
+## 📌 The 0.3.0-alpha.8 preview
 
-`v0.3.0-alpha.6` is a prerelease. The latest stable release remains
-**v0.2.5**, and `latest` installation and container tags continue to follow
+`v0.3.0-alpha.8` is a prerelease. The latest stable release remains
+**v0.2.6**, and `latest` installation and container tags continue to follow
 stable releases. The [changelog](https://github.com/dorianverlaine/pingclair/blob/main/CHANGELOG.md)
 records the complete changes and upgrade notes.
 
@@ -59,21 +59,44 @@ The 0.3 preview series adds:
   (`fullchain.pem` and `privkey.pem`) (`alpha.6`); and
 - custom ACME CA directories, trust roots, and alternate chain selection via
   `acme_ca`, `acme_ca_root`, `preferred_chains`, and per-site
-  `tls { ca; ca_root; preferred_chains }` (`alpha.6`).
+  `tls { ca; ca_root; preferred_chains }` (`alpha.6`);
+- security hardening and fail-closed defaults covering response-cache dynamic
+  header isolation, `proxy_protocol` with HTTP/3, plaintext listeners on
+  `tls.client_auth` servers, plaintext remote Admin API binding, required JWT
+  `issuer`/`audience` rules, injective `-<16hex>` ACME issuer directory keys,
+  and supply-chain attestations (`alpha.7`);
+- shared response caching on HTTP/3 reusing the in-memory store, eviction
+  budget, predictor, lock, and `/cache/purge` API (`alpha.8`);
+- named read-only filesystem backends (`filesystem <name> local|s3`), route
+  shorthand `fs <name>`, and `file_server { fs <name> }` (`alpha.8`);
+- shared S3 and Redis TLS storage backends (`storage s3` and `storage redis`)
+  alongside block-form `storage file_system { root <path> }` (`alpha.8`);
+- zero-drop process restarts with `systemd` `LISTEN_FDS` socket activation via
+  `pingclair.socket` (`alpha.8`);
+- inbound HAProxy PROXY protocol v1 and v2 parsing on Layer 4 TCP listeners,
+  including `trusted_proxies cloudflare` (`alpha.8`); and
+- outbound post-quantum TLS key exchange (`X25519MLKEM768`), macOS and FreeBSD
+  `x86_64` release artifacts with target-triple filenames and Cosign
+  `.pem`/`.sig` signatures, IP-literal certificates without SNI, `0700` TLS
+  store directories, `trust_pool file` path parsing, `dns exec` environment
+  blocking, wildcard header deletion, `205` body stripping, `5xx` error
+  variables, bare `{name}` `map` shorthand, `adapt --report` unknown directive
+  reporting, `http://` Admin URL handling, FastCGI `split` validation, and
+  default DNS-01 propagation waiting (`alpha.8`).
 
 ## ✅ What the preview supports
 
 | Area | Support |
 | --- | --- |
-| HTTP | HTTP/1.1, HTTP/2, and HTTP/3 from one configuration, including streaming `replace` and `replace_status`. |
-| TLS | Public ACME certificates, custom ACME CAs with trust roots and `preferred_chains`, three-file issuer-scoped storage, optional `cert_export_dir` PEM export, a persistent internal authority, manual certificate files, and TLS passthrough on Layer 4 listeners; certificate storage is initialized only when a listener terminates TLS. |
-| Static files | Compression, ranges, conditional requests, precompressed files, and Markdown negotiation. |
-| Reverse proxy | Multiple upstreams, load-balancing policies, health checks, retries, circuit breakers, bounded overload queues, outbound `proxy_protocol` v1/v2, and `trusted_proxies cloudflare`. |
+| HTTP | HTTP/1.1, HTTP/2, and HTTP/3 from one configuration, including streaming `replace`, `replace_status`, and shared HTTP/3 response caching. |
+| TLS | Public ACME certificates, custom ACME CAs with trust roots and `preferred_chains`, three-file issuer-scoped storage (`0700` directories, injective issuer keys), shared `storage s3` and `storage redis` backends, optional `cert_export_dir` PEM export, IP-literal certificates without SNI, a persistent internal authority, manual certificate files, and TLS passthrough on Layer 4 listeners; certificate storage is initialized only when a listener terminates TLS. |
+| Static files | Compression, ranges, conditional requests, precompressed files, Markdown negotiation, named `local` and read-only `s3` filesystem backends, and `fs <name>` selection. |
+| Reverse proxy | Multiple upstreams, load-balancing policies, health checks, retries, circuit breakers, bounded overload queues, shared H1/H2/H3 response caching, outbound post-quantum TLS (`X25519MLKEM768`), outbound `proxy_protocol` v1/v2, and `trusted_proxies cloudflare`. |
 | FastCGI | `php_fastcgi` on HTTP/1.1, HTTP/2, and HTTP/3. |
-| Layer 4 | TCP routing by TLS SNI, ALPN, or source address; static and dynamic DNS upstreams; outbound `proxy_protocol` v1/v2; bounded admission and relay; logs and metrics. |
+| Layer 4 | TCP routing by TLS SNI, ALPN, or source address; inbound `proxy_protocol` v1/v2 with static or `cloudflare` trusted peers; static and dynamic DNS upstreams; outbound `proxy_protocol` v1/v2; bounded admission and relay; logs and metrics. |
 | Observability | Structured JSON and `format transform` access logs, route-scoped `trace` logs, process logs, and Prometheus metrics for HTTP and Layer 4. |
-| Administration | Admin API reads, configuration loading, reload, and synchronous `pc service reload`. |
-| Configuration | Caddyfile structure, with `jwt`, `maxmind_geolocation`, `geoip2`/`geoip2_vars`, IDN normalization, `{ allow_empty }` opt-in for idle configs, and nginx names where Caddy has no equivalent. |
+| Administration | Admin API reads, configuration loading, reload, synchronous `pc service reload`, and zero-drop restarts via `systemd` `LISTEN_FDS` socket activation. |
+| Configuration | Caddyfile structure, with `jwt`, `maxmind_geolocation`, `geoip2`/`geoip2_vars`, `filesystem`/`fs`, IDN normalization, `{ allow_empty }` opt-in for idle configs, and nginx names where Caddy has no equivalent. |
 
 ## 🛡️ Names the server refuses by design
 
@@ -94,15 +117,16 @@ Important boundaries:
 - On-demand TLS (`on_demand_tls` and `tls { on_demand }`) remains refused by
   design. Custom ACME directories, trust roots, and `preferred_chains` are
   supported as listed in the directive reference.
-- The current release does not forward HTTP request trailers or provide a
-  zero-drop process restart.
+- The current release does not forward HTTP request trailers. Zero-drop
+  process restarts require `pingclair.socket` (`systemd` `LISTEN_FDS` socket
+  activation); installations without it fall back to normal listener binding.
 - The Layer 4 block is a bounded TCP and UDP subset. It is not full caddy-l4
   syntax compatibility.
 
 ## 🔌 Layer 4 boundaries
 
-Layer 4 listeners relay TCP streams and, after v0.3.0-alpha.7, UDP datagrams
-(`udp/` listeners). Current limits include:
+Layer 4 listeners relay TCP streams and, on `main` after `v0.3.0-alpha.8`, UDP
+datagrams (`udp/` listeners). Current limits include:
 
 - UDP sessions use `remote_ip` matching only, with no PROXY protocol, dynamic
   upstreams, or health checks;
@@ -124,12 +148,8 @@ tracked in
   ([#296](https://github.com/dorianverlaine/pingclair/issues/296)).
 - An undeclared HTTP/1 request trailer is discarded, which can lose an
   `aws-chunked` checksum ([#257](https://github.com/dorianverlaine/pingclair/issues/257)).
-- The response cache does not store or serve HTTP/3 responses
-  ([#297](https://github.com/dorianverlaine/pingclair/issues/297)).
 - An upstream `103 Early Hints` reaches HTTP/1.1 and HTTP/3 clients. The
   HTTP/2 path still drops it ([#207](https://github.com/dorianverlaine/pingclair/issues/207)).
-- A process restart has a listener handoff gap. Reload remains the zero-drop
-  path for supported policy changes ([#294](https://github.com/dorianverlaine/pingclair/issues/294)).
 - OpenTelemetry tracing remains unshipped pending an overhead measurement
   ([#341](https://github.com/dorianverlaine/pingclair/issues/341)).
 
@@ -139,7 +159,7 @@ tracked in
 
 The default installer keeps selecting the latest stable release. Follow
 [Upgrading and removing](/start/upgrade/) to install the exact
-`v0.3.0-alpha.6` binary or container tag, validate a staged configuration, and
+`v0.3.0-alpha.8` binary or container tag, validate a staged configuration, and
 retain a rollback path.
 
 ## 🐛 Reporting a defect

@@ -8,7 +8,7 @@ description: 以壓縮、快取標頭、位元組範圍、單頁應用程式的�
 
 本頁提供一個檔案目錄：從 `root` 與 `file_server` 開始，再加上壓縮、快取標頭、range 請求，以及單頁應用程式需要的後備路由。每一步都附上伺服器在真實主機上的回應。
 
-📌 本頁描述 **v0.3.0-alpha.6**。
+📌 本頁描述 **v0.3.0-alpha.8**。
 
 ## 🧾 開始之前
 
@@ -124,6 +124,40 @@ http://:8080 {
 ```
 
 列表會列出各個項目：`/assets/` 會在 `Index of` 標題下顯示 `big.txt`。除非這個目錄本來就是要讓人這樣瀏覽，否則不要開啟 `browse`。
+
+## 🗄️ 從具名與 S3 檔案系統提供檔案
+
+自 **v0.3.0-alpha.8** 起，`file_server` 可讀取在全域選項區塊宣告的具名後端（`local` 或唯讀 `s3`）：
+
+```caddyfile
+{
+    filesystem assets s3 {
+        bucket my-static-assets
+        region us-east-1
+        prefix site
+    }
+}
+
+example.com {
+    file_server {
+        fs assets
+        browse
+    }
+}
+```
+
+也可以在單一路由使用 `fs <name>` 簡寫（會設定 `{http.vars.fs}`）：
+
+```caddyfile
+example.com {
+    handle /cdn/* {
+        fs assets
+        file_server
+    }
+}
+```
+
+唯讀 `s3` 後端支援經 SigV4 簽署的 `Range` 請求、`ETag` 與 `Last-Modified`、`.etag` 與預先壓縮 sidecar、虛擬目錄 `308` 重新導向、`index.html` 與 `browse` 目錄列表（每個目錄最多 `10,000` 個項目）。遠端後端故障會回傳 `500`，不會偽裝成 `404` 或被 `pass_thru` 吞掉。憑證（`access_key`、`secret_key`、`session_token`）會在 `Debug` 輸出與 Admin `/config` 讀取中遮罩。完整選項見[全域選項](/zh-TW/reference/directives/#global-options)中的 `filesystem` 與 [`file_server`](/zh-TW/reference/directives/#file_server)。
 
 ## 🔒 隱藏檔案
 

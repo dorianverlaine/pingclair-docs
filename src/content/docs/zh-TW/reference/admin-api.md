@@ -6,7 +6,7 @@ description: Admin API 的端點、驗證、設定讀寫、重載限制與指標
 
 Admin API 在伺服器行程內提供設定讀取與替換、就緒檢查及指標擷取。`pingclair reload` 與 `pingclair stop` 使用它。
 
-📌 本頁描述 **v0.3.0-alpha.6**。
+📌 本頁描述 **v0.3.0-alpha.8**。
 
 ## 🔌 啟用管理端點
 
@@ -22,7 +22,7 @@ http://:8080 {
 }
 ```
 
-管理連接埠被佔用時會以 `failed to bind admin API on ADDR` 停止啟動。`admin off` 不綁定管理端點。
+管理連接埠被佔用時會以 `failed to bind admin API on ADDR` 停止啟動。`admin off` 不綁定管理端點。自 `v0.3.0-alpha.7` 起，預設拒絕在非 loopback 位址以明文 HTTP 綁定 Admin API（包含裸 `:2019`），除非在 JSON 明確設定 `insecure_allow_plaintext_remote_admin: true`；請綁定 loopback 並透過 SSH 或 TLS 轉發遠端存取。自 `v0.3.0-alpha.8` 起，CLI 的 `--address` 旗標也接受 `http://host:port` URL。
 
 ## 🔐 存取驗證
 

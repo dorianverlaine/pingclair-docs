@@ -16,7 +16,7 @@ a value that can be repeated. Every command accepts `--help`, and
 `pingclair help <command>` prints the same text. Running the binary with no
 command prints the list of commands.
 
-📌 This page describes **v0.3.0-alpha.6**. Behavior that changed from the 0.1.x line and
+📌 This page describes **v0.3.0-alpha.8**. Behavior that changed from the 0.1.x line and
 the 0.2.0 release candidates is marked **Changed in 0.2.0**.
 
 The installer also links the binary as `pc`, so commands can also be invoked as
@@ -394,8 +394,9 @@ before printing, so exit status 0 means this build can load the result.
 With `--report`, `adapt` scans the entire Pingclairfile, configuration
 directory, or `-c -` standard input stream instead of stopping at the first
 error. It prints an inventory of third-party Caddy module directives categorized
-as `native`, `tracked`, `out-of-process`, or `refused` rather than JSON, and
-exits non-zero when any entry blocks adaptation or validation fails.
+as `native`, `tracked`, `out-of-process`, or `refused`, as well as unknown
+directives (`v0.3.0-alpha.8`), rather than JSON, and exits non-zero when any
+entry blocks adaptation or validation fails.
 
 The exported form changed in 0.2.0: route matchers use a tagged
 representation, the `handle` container is spelled `pipeline`, and the retry
@@ -476,7 +477,7 @@ syntax.
 ## pingclair version
 
 Prints the version. A release binary prints its tag, such as
-`v0.3.0-alpha.6`. A
+`v0.3.0-alpha.8`. A
 binary built from `main` prints `v0.0.0-dev+<commit>`, or `v0.0.0-dev` when it
 was built without a git checkout; `build-info` and `list-modules --versions`
 report the same string.

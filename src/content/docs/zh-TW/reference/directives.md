@@ -8,11 +8,11 @@ description: 本參考涵蓋的 Pingclairfile 指令與全域選項：語法、�
 
 每個條目都以固定的表頭開始：語法、沒寫這個指令時的預設值，以及它可以出現的位置。接著說明指令做什麼、拒絕什麼，以及與 Caddy 的不同之處。
 
-📌 本頁描述的是 **v0.3.0-alpha.6**。與 0.1.x 系列及 0.2.0 候選版不同的行為，會以 **0.2.0 變更** 標示；[升級](/zh-TW/start/upgrade/#️-020-的變更) 把這些變更集中在同一處。
+📌 本頁描述的是 **v0.3.0-alpha.8**。與 0.1.x 系列及 0.2.0 候選版不同的行為，會以 **0.2.0 變更** 標示；[升級](/zh-TW/start/upgrade/#️-020-的變更) 把這些變更集中在同一處。
 
 📖 本頁只涵蓋語言的一部分。沒有列在這裡的指令仍會由 `pingclair validate` 檢查，而伺服器沒有實作的指令會被指名拒絕，而不是接受後忽略。
 
-目前仍有六個已辨識的 Caddy 標準指令名稱會在網站層級被指名拒絕：`tracing`（OpenTelemetry span）、`push`（主要瀏覽器已移除的 HTTP/2 伺服器推送）、`fs`（具名虛擬檔案系統；`file_server` 僅從本機檔案系統提供檔案）、已棄用的 `skip_log`（已由支援的 `log_skip` 取代），以及寫在網站頂層的 `copy_response` 與 `copy_response_headers`（這兩個指令僅在 `reverse_proxy` 的 `handle_response` 區塊內接受）。先前標為未實作的 `map`、`invoke`、`log_append` 與 `log_name` 則自 `v0.3.0-alpha.1` 起已支援。每個拒絕都會指名該指令，因此搬遷時遇到的是具體說明，而不是靜默失效。
+目前仍有五個已辨識的 Caddy 標準指令名稱會在網站層級被指名拒絕：`tracing`（OpenTelemetry span）、`push`（主要瀏覽器已移除的 HTTP/2 伺服器推送）、已棄用的 `skip_log`（已由支援的 `log_skip` 取代），以及寫在網站頂層的 `copy_response` 與 `copy_response_headers`（這兩個指令僅在 `reverse_proxy` 的 `handle_response` 區塊內接受）。先前標為未實作的 `map`、`invoke`、`log_append` 與 `log_name` 則自 `v0.3.0-alpha.1` 起已支援（`map` 目的端自 `v0.3.0-alpha.8` 起也支援裸 `{name}` 簡寫），`fs` 自 `v0.3.0-alpha.8` 起已支援。每個拒絕都會指名該指令，因此搬遷時遇到的是具體說明，而不是靜默失效。
 
 第三方 Caddy 模組的指令不會被視為拼寫錯誤（`Unknown directive`）或籠統的未實作錯誤。約 40 個常見外掛指令、全域選項與匹配器會點出所屬 Go 套件並給出明確回答：內建替代寫法（`Native`）、追蹤中的 issue（`Tracked`）、程序外架構建議（`OutOfProcess`）或附帶理由的明確拒絕（`Refused`）。執行 `pingclair adapt --report` 可以在不在第一個錯誤停下的情況下，一次列出整份設定檔案、目錄或標準輸入中的所有模組項目。
 
@@ -85,7 +85,9 @@ Default:  disabled; max_size 134217728 when enabled
 Context:  reverse_proxy block
 ```
 
-此 Pingclair 選項啟用 H1／H2 代理回應快取。`ttl` 必填，提供後備有效期限；`max_size` 是所有快取路由共用的正整數位元組容量。容量不一致、零或未知選項會被拒絕。重載調整儲存容量，縮小時立即逐出項目，移除快取時清空。
+此 Pingclair 選項啟用 HTTP/1.1、HTTP/2 與 HTTP/3 代理回應快取（`v0.3.0-alpha.8` 將共用快取擴充至 HTTP/3）。`ttl` 必填，提供後備有效期限；`max_size` 是所有快取路由共用的正整數位元組容量。容量不一致、零或未知選項會被拒絕。重載調整儲存容量，縮小時立即逐出項目，移除快取時清空。
+
+自 `v0.3.0-alpha.7` 起，啟用 `cache` 的路由會拒絕非靜態 `header_up` 佔位符（包含 `{header.*}` 與 `{http.vars.*}`）、`headers_up_replace`、`subrequest.copy_headers`，以及同路由前方的 `request_header` 或 `copy_headers` 修改，避免不同租戶共用快取回應。
 
 新鮮度包含上游 `Age`、依 `Date` 推算的年齡及回應延遲；`Expires` 相對於 `Date` 計算。所有 `Vary` 行與指定的請求欄位皆參與變體；無效 `Vary` 或 `Vary: *` 不會儲存。請求的 `no-cache` 與 `no-store` 在所有欄位行依指令名稱辨識。SSE 與 `flush_interval -1` 不納入快取。
 
@@ -100,7 +102,7 @@ http://:8080 {
 }
 ```
 
-沒有可用的來源有效期限時，`ttl` 僅供 `200` 使用；未指定期限的 `404` 與 `410` 最長快取十秒或較短的 ttl，未指定期限的伺服器錯誤不儲存。`206`、`428`、`429`、`431` 與 `511` 永不儲存。快取保留來源位元組，輸出時依各用戶端壓縮，且命中與未命中都套用 `header_down`。HTTP/3 不使用此回應快取。
+沒有可用的來源有效期限時，`ttl` 僅供 `200` 使用；未指定期限的 `404` 與 `410` 最長快取十秒或較短的 ttl，未指定期限的伺服器錯誤不儲存。`206`、`428`、`429`、`431` 與 `511` 永不儲存。快取保留來源位元組，輸出時依各用戶端壓縮，且命中與未命中都套用 `header_down`。HTTP/1.1、HTTP/2 與 HTTP/3 共用同一份記憶體儲存區、single-flight 鎖定、預測器與 `/cache/purge` API（`v0.3.0-alpha.8`）。
 
 ## encode
 
@@ -161,6 +163,7 @@ example.com {
 ```text
 Syntax:   file_server [<matcher>] [<root>] [browse]
           file_server [<matcher>] [<root>] {
+              fs                    <name|{http.vars.fs}>
               root                  <path>
               index                 <filenames...>
               browse {
@@ -182,6 +185,7 @@ Context:  site block, handle, route
 
 `ETag` 採用 Caddy 的寫法：`"<以 36 進位表示的修改時間>-<以 36 進位表示的大小>"`，取自檔案的奈秒修改時間與大小，因此在兩台伺服器之間搬移網站時，用戶端與 CDN 已保存的驗證器仍然有效。每種表示各自帶有標籤——gzip 預先壓縮檔以 `-sidecar-gzip` 結尾、即時壓縮的內容以 `-gzip-<level>` 結尾——因為它們的位元組不同。若檔案旁有 `.etag` 側檔（見檔案伺服器選項中的 `etag_file_extensions`），則以該值為驗證器。
 
+- `fs` 選取以全域 `filesystem` 選項宣告的具名後端（`local` 或唯讀 `s3`）；未指定時預設使用路由層級 `fs <name>` 簡寫所設定的 `{http.vars.fs}`（`v0.3.0-alpha.8`）。拒絕 `{http.vars.fs}` 以外的一般佔位符。
 - `index` 指定目錄要嘗試的檔案；預設為 `index.html`。索引必須是相對檔名。
 - `browse` 為沒有索引檔的目錄產生列表。`file_limit` 限制顯示的項目數；預設上限是 10,000。
 - `compress off` 讓這個檔案伺服器在原本會壓縮的網站上免於壓縮。
@@ -193,7 +197,7 @@ Context:  site block, handle, route
 
 條件式請求依照 RFC 9110：相符的 `If-None-Match` 或仍然有效的 `If-Modified-Since` 得到 `304`，不成立的 `If-Match` 或 `If-Unmodified-Since` 得到 `412`，而 `If-Range` 已不相符的 `Range` 會以 `200` 得到整個檔案。`GET` 與 `HEAD` 以外的方法會得到附帶 `Allow: GET, HEAD` 的 `405`。不論網站是否壓縮，靜態回應都帶有 `Vary: Accept-Encoding`。
 
-拒絕條件：`fs` 會被拒絕，因為只支援本機檔案系統。超出 100–599 的 `status`、未知的子指令、絕對路徑或含 `..` 的索引、列表模板、`reveal_symlinks`、`sort`，以及 `[` 集合沒有關閉的 `hide` 模式，都會被拒絕。
+拒絕條件：未知的 `fs` 後端名稱、超出 100–599 的 `status`、未知的子指令、絕對路徑或含 `..` 的索引、列表模板、`reveal_symlinks`、`sort`，以及 `[` 集合沒有關閉的 `hide` 模式，都會被拒絕。
 
 與 Caddy 的差異：位置參數 `<root>` 是 Pingclair 自己加的。在 Caddy 中，`file_server` 後面單獨的路徑是路徑匹配器。如果設定也必須能在 Caddy 中載入，請優先使用 `root`。
 
@@ -355,7 +359,7 @@ Context:  site block
 - 區塊內的 `root` 設定錯誤路由自己的文件根目錄，可以寫在區塊的任何位置。以匹配器限定的 `root @name …` 會被拒絕。
 - 區塊內的 `file_server` 依錯誤路由的設定提供檔案。頁面會以錯誤的狀態碼送出，失敗請求的 `Range` 與驗證欄位會被忽略，所以錯誤絕不會變成 `206` 或 `304`。
 - 在錯誤路由內引發的錯誤會直接回應，不會再次執行錯誤路由。
-- 區塊內的 `reverse_proxy` 會在載入時被拒絕。這裡的上游交換是在處理鏈之外的生命週期步驟，該處理器會編譯成功卻什麼都不回應；請在網站路由中代理，並在這裡用 `respond` 或 `file_server` 呈現它的錯誤。區塊內的其他內容都是一般路由主體：指令依 Caddy 的順序執行、`@name` 匹配器可用、`rewrite` 使用區塊自己的已編譯樣式。
+- `reverse_proxy` 可在 `handle_errors` 區塊內使用（自 `v0.3.0-alpha.1` 起）。自 `v0.3.0-alpha.8` 起，上游回傳 `5xx` 時會先寫入 `RequestVars` 錯誤欄位（`{err.status_code}` 等變數），再執行 `handle_errors`。區塊內的其他內容都是一般路由主體：指令依 Caddy 的順序執行、`@name` 匹配器可用、`rewrite` 使用區塊自己的已編譯樣式。
 
 **0.2.0 變更**：閘道錯誤與本文大小錯誤會進入 `handle_errors`，錯誤路由中的 `file_server` 會提供它的頁面，而不是錯誤文字。因此，接下所有錯誤的 `handle_errors { … }` 也會回應 `502`、`504` 與 `413`；若只想處理原本設想的錯誤，請為它加上狀態碼。它對閘道錯誤的回應不帶 `Proxy-Status` 欄位，而內建的閘道錯誤會帶。
 
@@ -410,7 +414,7 @@ Default:  none
 Context:  site block, handle, route
 ```
 
-修改回應標頭。直接寫欄位名稱會設定該標頭，加上 `+` 前綴會附加一個值，加上 `-` 前綴會移除該欄位。`?` 前綴只在回應還沒有該欄位時才設定值。有三個參數時，第二個是正規表示式，第三個會取代它匹配到的內容。
+修改回應標頭。直接寫欄位名稱會設定該標頭，加上 `+` 前綴會附加一個值，加上 `-` 前綴會移除該欄位（自 `v0.3.0-alpha.8` 起，不分大小寫的萬用字元刪除如 `-X-*` 同時適用於 `header`、`header_down`、`header_up`、FastCGI `headers_up_remove`、`handle_response` 與 HTTP/3，並保留 pseudo-headers 與 framing 欄位）。`?` 前綴只在回應還沒有該欄位時才設定值。有三個參數時，第二個是正規表示式，第三個會取代它匹配到的內容。
 
 標頭永遠套用在完成的回應上，所以 `defer` 與 `>` 前綴會被接受，但不會改變任何事。`header` 區塊內的 `match` 區塊，會讓整個區塊依完成回應的狀態碼（`404`、`2xx`）或標頭決定是否套用。
 
@@ -451,6 +455,8 @@ Syntax:   jwt [<matcher>] {
               algorithms             <alg...>
               issuer                 <iss...>
               audience               <aud...>
+              allow_any_issuer
+              allow_any_audience
               clock_skew             <duration>
               jwks_refresh_interval  <duration>
               jwks_timeout           <duration>
@@ -475,7 +481,7 @@ Context:  site block, handle, route
 - 每個 `jwt` 區塊必須設定 `jwks_url` 或靜態金鑰（`jwks_file`、`public_key`、`public_key_file` 或 `secret`），不得兩者皆無，亦不得混用。
 - 支援的 JWA 演算法為 `HS256`、`HS384`、`HS512`、`RS256`、`RS384`、`RS512`、`PS256`、`PS384`、`PS512`、`ES256`、`ES384` 與 `EdDSA`。系統一律拒絕 `none`，宣告非允許演算法的權杖會在任何金鑰查詢前遭到拒收；對稱式（`HS*`）與非對稱式演算法不可混用於同一份允許清單，對稱演算法亦不可搭配 `jwks_url`。
 - 非回環主機的 `jwks_url` 必須使用 `https://`，禁止 `#` 片段與內嵌認證資訊，且 `jwks_max_staleness` 必須大於 `jwks_refresh_interval`。
-- `clock_skew` 上限為 `5m`。缺少 `exp` 聲明的權杖一律遭拒絕。
+- `clock_skew` 上限為 `5m`。缺少 `exp` 聲明的權杖一律遭拒絕。自 `v0.3.0-alpha.7` 起，除非明確設定 `allow_any_issuer` 或 `allow_any_audience`，否則必須設定 `issuer` 與 `audience`。自 `v0.3.0-alpha.8` 起，單一未命名的靜態簽章器會接受攜帶 `kid` 標頭提示的權杖。
 - `public_key` 與 `public_key_file` 只接受公開金鑰 PEM 區塊（`PUBLIC KEY`、`RSA PUBLIC KEY` 或 X.509 `CERTIFICATE`），私鑰會在載入時拒絕。
 - 為避免權杖外洩於 URL 或日誌並防止繞過 CSRF 防護，系統拒絕 `from_cookies` 與 `from_query`；Cookie 式登入入口應維持使用 `forward_auth`。沿用 `github.com/ggicci/caddy-jwt` 的舊選項名稱（`sign_key`、`sign_alg`、`jwk_url`、`issuer_whitelist` 與 `audience_whitelist`）時，錯誤訊息會直接說明對應的 Pingclair 寫法。
 
@@ -563,7 +569,7 @@ Context:  global options
 ```
 
 啟動原始 TCP 監聽器，轉送 TLS 或其他位元組串流而不終止它們。帶有 caddy-l4 `udp/` 前綴的位址
-則啟動 UDP 監聽器，改為轉送資料包（**v0.3.0-alpha.7** 之後）。這是
+則啟動 UDP 監聽器，改為轉送資料包（**v0.3.0-alpha.8** 之後的 `main`）。這是
 **v0.3.0-alpha.1** 首次提供的有限 Layer 4 支援。區塊沿用 Caddy 形式的
 `layer4` 結構；限制與轉送使用 nginx stream 語意。
 
@@ -590,6 +596,8 @@ Context:  global options
 | `proxy_timeout` | `600s` | 讀寫之間允許的最長閒置時間。 |
 | `proxy_buffer_size` | `16k` | 每個轉送方向的緩衝容量。 |
 | `proxy_half_close` | `off` | 設為 `on` 時，兩個方向可獨立傳播 EOF。 |
+| `proxy_protocol` | 停用 | 在 TCP 監聽器啟用入站 HAProxy PROXY protocol v1/v2 解析（`v0.3.0-alpha.8`）。接受 `allow`、`timeout`（預設 `5s`）與 `fallback_policy require`。 |
+| `trusted_proxies` | 無 | 入站 `proxy_protocol` 的受信任對端範圍：`[static] <ip\|cidr\|private_ranges>...` 或 `cloudflare [{ interval <d>; timeout <d> }]`（`v0.3.0-alpha.8`）。Layer 4 不會繼承 HTTP `global.trusted_proxies`。 |
 | `log` | 停用 | 一個未命名的工作階段存取記錄器。 |
 
 時間使用 nginx stream 語法，單獨整數代表秒數。緩衝大小使用二進位的 `k` 與
@@ -700,7 +708,7 @@ JSON 記錄的形狀是本伺服器自己的，不是 Caddy 的外層信封，�
 
 區塊選項包括 `output`（`stdout`、`stderr` 或 `file <path>`）、`format`（`json`、`console`、`transform <template> [{ time_format <format>; time_local }]` 或 `filter { wrap transform <template> ... }`）、`level`、`hostnames` 選擇器、`include` 與 `exclude` 過濾器、`sampling`，以及檔案輪替（`roll_size`、`roll_keep`、`roll_keep_for`、`mode`、`dir_mode` 與其他 `roll_*` 選項）。每筆 JSON 存取紀錄都帶有 `ts` 欄位：請求開始時距 Unix 紀元的秒數。
 
-`format transform` 會在設定載入時一次預先編譯模板，不會在每次請求時動態求值表達式。預設名稱 `COMMON_LOG`／`{common_log}` 與 `COMBINED_LOG`／`{combined_log}` 會展開為 Apache Common 與 Combined Log Format；欄位佔位符支援 `{request>method}`、`{request>uri}`、`{request>proto}`、`{request>client_ip}`、`{request>host}`、`{request>headers><Name>[>0]}`、`{resp_headers><Name>[>0]}`、`{status}`、`{bytes}`／`{size}`、`{duration}`、`{duration_ms}`、`{ts}`、`{request_id}` 與 `{extra.<key>}`。敏感標頭、URL 查詢密鑰與 `Referer` 查詢密鑰維持遮罩為 `REDACTED`，控制字元與引號也會轉義以防止日誌注入。可用的 `time_format` 值包含 `unix_seconds_float`、`unix_seconds`、`unix_milli`、`unix_nano`、`wall`、`wall_milli`、`common_log`、`iso8601` 與 `rfc3339`。
+`format transform` 會在設定載入時一次預先編譯模板，不會在每次請求時動態求值表達式。預設名稱 `COMMON_LOG`／`{common_log}` 與 `COMBINED_LOG`／`{combined_log}` 會展開為 Apache Common 與 Combined Log Format；欄位佔位符支援 `{request>method}`、`{request>uri}`、`{request>proto}`、`{request>client_ip}`、`{request>host}`、`{request>headers><Name>[>0]}`、`{resp_headers><Name>[>0]}`、`{status}`、`{bytes}`／`{size}`、`{duration}`、`{duration_ms}`、`{ts}`、`{request_id}` 與 `{extra.<key>}`。敏感標頭、URL 查詢密鑰與 `Referer` 查詢密鑰維持遮罩為 `REDACTED`，控制字元與引號也會轉義以防止日誌注入。可用的 `time_format` 值包含 `unix_seconds_float`、`unix_seconds`、`unix_milli`、`unix_nano`、`wall`、`wall_milli`、`common_log`、`iso8601` 與 `rfc3339`。自 `v0.3.0-alpha.8` 起，`format filter` 會強制執行標頭刪除並驗證過濾路徑，而 `format transform` 支援字面 JSON 大括號與 `>0` 標頭後綴。
 
 拒絕條件：全域通道不能使用 `hostnames`，因為它不屬於任何網站。宣告兩次的通道會被拒絕。沒有名稱的全域程序日誌不接受 `format transform`，包含空佔位符、未知欄位或語法錯誤的模板也會被拒絕。
 
@@ -794,6 +802,7 @@ http://:9180 {
 
 ```text
 Syntax:   php_fastcgi [<matcher>] <upstream...> {
+              fs                    <name|{http.vars.fs}>
               root                  <path>
               split                 <suffix...>
               index                 <filename|off>
@@ -809,7 +818,7 @@ Default:  disabled; split .php; index index.php
 Context:  site block, handle, route
 ```
 
-將檔案匹配與重寫展開為 FastCGI 代理，上游可為 PHP-FPM。也接受已支援的反向代理選項。請求本文緩衝政策會到達 FastCGI 傳輸層；腳本路徑保留非 UTF-8 檔名字元的原始位元組，多行 Cookie 會合併。HEAD 不傳本文，下載速率限制會生效；參數超過 FastCGI record 容量回應 `431`，截斷或格式錯誤的本文會中止回應。
+將檔案匹配與重寫展開為 FastCGI 代理，上游可為 PHP-FPM。也接受已支援的反向代理選項。請求本文緩衝政策會到達 FastCGI 傳輸層；腳本路徑保留非 UTF-8 檔名字元的原始位元組，多行 Cookie 會合併。HEAD 不傳本文，下載速率限制會生效；參數超過 FastCGI record 容量回應 `431`，截斷或格式錯誤的本文會中止回應。自 `v0.3.0-alpha.8` 起，`split` 值在 Pingclairfile 編譯與 JSON `validate_config` 共用嚴格驗證規則。
 
 沒有宣告本文長度的請求——chunked 上傳，或沒有本文的 `POST`——會在這裡讀取並量測長度，上限為路由的 `request_buffers`；路由未設定時，則以本伺服器的緩衝上限為準。超過上限的無長度本文會得到 `413`。
 
@@ -1074,7 +1083,7 @@ Context:  site block
 
 `ca <directory_url>` 會為此網站覆寫全域 `acme_ca` 目錄 URL；`ca_root <pem_file>`（可重複指定）會以自訂 PEM 信任根覆寫全域 `acme_ca_root`，在連線至 ACME 伺服器時取代預設的 WebPKI 根憑證庫。`preferred_chains` 會覆寫此網站的全域憑證鏈偏好。未設定 `cert`/`key` 或 `internal` 時，指定 `ca`、`ca_root` 或 `preferred_chains` 會自動保持 ACME 簽發啟用。
 
-ACME 帳號與已簽發憑證會依目錄 URL 分開存放於 `<store>/acme/<issuer_key>/account.json`（權限 `0600`）與 `<store>/certificates/<issuer_key>/<site>/`，因此切換至 staging 或私有 CA 時不會重複使用另一個授權單位的帳號。既有的 `<store>/acme/account.json` 與 `<store>/acme/account.staging.json` 仍可作為對應內建 Let's Encrypt 目錄的舊版讀取後備。
+ACME 帳號與已簽發憑證會依目錄 URL 分開存放於 `<store>/acme/<issuer_key>/account.json`（權限 `0600`）與 `<store>/certificates/<issuer_key>/<site>/`，因此切換至 staging 或私有 CA 時不會重複使用另一個授權單位的帳號。自 `v0.3.0-alpha.7` 起，`acme_issuer_key` 會附加 16 個十六進位字元的 SHA-256 後綴（`<host>-directory-<16hex>`），避免不同目錄 URL 在磁碟上碰撞；自 `v0.3.0-alpha.8` 起，Unix 上的 TLS 儲存目錄會限制為 `0700` 權限，且用戶端未提供 SNI 時也會提供 IP 字面憑證。既有的 `<store>/acme/account.json` 與 `<store>/acme/account.staging.json` 仍可作為對應內建 Let's Encrypt 目錄的舊版讀取後備。
 
 當 ACME 伺服器透過 RFC 8555 `Link: <...>; rel="alternate"` 標頭提供備選憑證鏈時，Pingclair 會下載同來源的 HTTPS 備選鏈，並依 `preferred_chains`（依 PEM 位元組長度取最小值的 `smallest`、`any_common_name` 或 `root_common_name`）選擇第一條符合的鏈。若沒有任何提供的憑證鏈符合條件，Pingclair 會記錄警告並使用授權單位的預設鏈。
 
@@ -1084,12 +1093,12 @@ ACME 帳號與已簽發憑證會依目錄 URL 分開存放於 `<store>/acme/<iss
 
 `client_auth` 和憑證一樣，依用戶端送出的名稱選擇最具體的網站：沒有 `client_auth` 的確切網站不會要求用戶端憑證，即使同一連接埠上的萬用字元網站會要求。用途擴充欄位排除用戶端驗證的用戶端憑證會被拒絕。
 
-`client_auth` 也接受 `verifier leaf file <paths...>`、`verifier leaf folder <directory>` 或含葉憑證載入器的區塊，在鏈驗證後固定允許的葉憑證。資料夾遞迴掃描 `.pem`，重載時重新掃描；其他 verifier 模組被拒絕。
+`client_auth` 也接受 `trust_pool inline|file|combined`（`trust_pool file` 接受位置路徑或 `{ pem_file ... }` 區塊，兩者不可混用；自 `v0.3.0-alpha.8` 起，重複的 `trust_pool` 指令與空白集區會 fail closed）、`verifier leaf file <paths...>`、`verifier leaf folder <directory>` 或含葉憑證載入器的區塊，在鏈驗證後固定允許的葉憑證。資料夾遞迴掃描 `.pem`，重載時重新掃描；其他 verifier 模組被拒絕。自 `v0.3.0-alpha.7` 起，宣告 `tls.client_auth` 的伺服器若綁定任何明文監聽器，會在載入時被拒絕。
 
 拒絕條件：
 
 - 裸的 `tls`——沒有參數也沒有區塊——會被拒絕，Caddy 也拒絕它：它什麼都沒有指名，而帶主機名稱的站台位址本來就會自動取得 HTTPS。請寫 `tls internal`、`tls <cert> <key>`、`tls <email>` 或 `tls { … }` 區塊。
-- `dns` 接受 `cloudflare`、`alidns`、`dnspod`、`route53`、`digitalocean`、`hetzner`、`desec`、`duckdns`、`rfc2136` 與 `exec`。每個供應商有自己的位置參數或區塊設定；憑證與限制見 [DNS-01 供應商](https://github.com/dorianverlaine/pingclair/blob/main/docs/dns01-providers.md)。未知的供應商名稱會以名稱拒絕。
+- `dns` 接受 `cloudflare`、`alidns`、`dnspod`、`route53`、`digitalocean`、`hetzner`、`desec`、`duckdns`、`rfc2136` 與 `exec`。每個供應商有自己的位置參數或區塊設定；憑證與限制見 [DNS-01 供應商](https://github.com/dorianverlaine/pingclair/blob/main/docs/dns01-providers.md)。自 `v0.3.0-alpha.8` 起，DNS-01 預設會等待傳播（初始延遲 `2s`、逾時 `120s`，查詢 `1.1.1.1` 與 `8.8.8.8`；設定 `propagation_timeout 0s` 可關閉輪詢），且 `dns exec` 會封鎖 `PINGCLAIR_DNS01_*`、`CERTBOT_*`、`PATH`、動態連結器（`LD_*`、`DYLD_*`、`GLIBC_TUNABLES`）、shell／loader／resolver／OpenSSL 與直譯器注入環境變數。未知的供應商名稱會以名稱拒絕。
 - `protocols`、`ciphers`、`curves`、`alpn`、`on_demand`、`key_type`、`issuer`，以及上面沒有列出的其他 Caddy 選項，都會被指名拒絕。隨需（on-demand）簽發並非本專案目標：憑證名稱在載入設定時即固定，用戶端握手不會為未設定的主機名稱觸發簽發。
 - `acme_ca` 與 `tls { ca }` 必須使用 HTTPS URL，且不得內嵌 userinfo 憑證資訊。
 - `tls internal` 不能與 `auto`、ACME 電子郵件、`ca`、`ca_root`、`preferred_chains`、DNS-01 選項或憑證檔一起使用。
@@ -1204,6 +1213,7 @@ http://:8080 {
 | `default_bind` | `default_bind <host>` | 為沒有寫 `bind`、且 `listen` 沒有指定位址的每個網站提供 `bind` 主機。只能寫一個位址。 |
 | `dns_refresh` | `dns_refresh <duration> \| off` | 重新解析主機名稱上游的間隔。預設為 `30s`。`off` 會保留啟動時解析到的位址。單獨的數字會被拒絕。 |
 | `email` | `email <address>` | ACME 帳號的電子郵件。 |
+| `filesystem` | `filesystem <name> local\|s3 [<arg>] [{ … }]` | 宣告可由 `fs <name>` 或 `file_server { fs <name> }` 選取的具名檔案系統後端（`v0.3.0-alpha.8`）。`s3` 後端為唯讀，接受 `bucket`、`region`、`endpoint`／`host`、`prefix`、`access_key`／`access_id`／`access_key_id`、`secret_key`／`secret_access_key`、`session_token`、`use_path_style`／`force_path_style`、`insecure`、`ca_root` 與 `timeout`。 |
 | `geoip2` | `geoip2 { databaseDirectory <dir>; editionID <ids>; db_path <paths...> }` | 設定供網站層級 [`geoip2_vars`](#geoip2_vars) 查詢 `{geoip2.*}` 使用的 `.mmdb` 資料庫，並拒絕自動下載與鎖定選項。另見 [`geoip2`](#geoip2)。 |
 | `grace_period` | `grace_period <duration>` | 平順停止時讓進行中的請求完成的時間。預設為 `30s`。最後一個請求結束後，程序就會立即結束。 |
 | `http_port`、`https_port` | `http_port <port>` | 只寫配置方式的位址（`http://example.com`、`https://example.com`）與自動 HTTPS 所使用的連接埠。預設為 80 與 443。 |
@@ -1212,12 +1222,12 @@ http://:8080 {
 | `metrics` | `metrics [{ per_host; observe_catchall_hosts }]` | 開啟指標收集。沒有它就不收集任何指標，抓取端點會回應空的內容。`per_host` 為設定中提供服務的主機加上 `host` 標籤。 |
 | `order` | `order <directive> first\|last\|before <d>\|after <d>` | 調整某個指令在指令順序中的位置。 |
 | `servers` | `servers [<address>] { … }` | 監聽器選項：`protocols`、`trusted_proxies static \| cloudflare …`、`client_ip_headers`、`expected_underscore_headers`、`listener_wrappers { proxy_protocol }` 與 `metrics`。指定位址的區塊只套用到那一個監聽器，且只能設定這些選項。 |
-| `storage` | `storage file_system <path>` | TLS 儲存區的目錄。優先於 `PINGCLAIR_TLS_STORE`。其他儲存模組會被拒絕。 |
+| `storage` | `storage file_system <path> \| { root <path> }`／`storage s3 [<bucket>] { … }`／`storage redis [<host:port>] { … }` | 設定 TLS 與 ACME 儲存後端（`v0.3.0-alpha.8` 新增 `s3`、`redis` 與區塊形式 `file_system`）。優先於 `PINGCLAIR_TLS_STORE`。`s3` 接受 `bucket`、`region`、`endpoint`／`host`、`prefix`、`access_key`／`access_id`／`access_key_id`、`secret_key`／`secret_access_key`、`session_token`、`use_path_style`／`force_path_style`、`insecure`、`ca_root` 與 `timeout`。`redis` 接受 `address` 或 `host`／`port`、`username`、`password`、`db`、`key_prefix`／`prefix`、`tls_enabled`、`tls_ca_root` 與 `timeout`。其他儲存模組會被拒絕。 |
 | `trusted_proxies` | `trusted_proxies [static] <cidr \| private_ranges> ...` 或 `trusted_proxies cloudflare` | 可以在轉送標頭中陳述用戶端位址的對端。在 `servers { … }` 內請指定 `ip_source` 模組名稱（`static` 或 `cloudflare`）。每個範圍只能寫一行。 |
 
 在 `servers` 內，`client_ip_headers <field> ...` 依序列出可以指出用戶端的標頭。沒有它時，用戶端取自 `X-Forwarded-For` 與 `Forwarded`，兩者都沒送時才取 `X-Real-IP`。
 
-有幾個 Caddy 的全域選項會被指名拒絕，而不是接受後忽略：`on_demand_tls`（由用戶端握手驅動的簽發；因憑證名稱在載入設定時即固定，此功能明確不在目標範圍內）與 `filesystem`（具名檔案系統；本建置只註冊本機那一種）。每個拒絕都會指名該選項。`servers { timeouts { … } }` 同樣被拒絕：這裡表達同一組限制的寫法是網站層級的 [`limits`](#limits) 區塊。
+有幾個 Caddy 的全域選項會被指名拒絕，而不是接受後忽略：`on_demand_tls`（由用戶端握手驅動的簽發；因憑證名稱在載入設定時即固定，此功能明確不在目標範圍內）以及不支援的 `storage` 或 `filesystem` 模組。每個拒絕都會指名該選項。`servers { timeouts { … } }` 同樣被拒絕：這裡表達同一組限制的寫法是網站層級的 [`limits`](#limits) 區塊。
 
 **0.2.0 變更**：
 

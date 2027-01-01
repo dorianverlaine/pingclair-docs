@@ -17,6 +17,10 @@ systemctl cat pingclair
 重要的設定鍵如下：
 
 ```text
+[Unit]
+After=network-online.target pingclair.socket
+Wants=network-online.target pingclair.socket
+
 [Service]
 Type=notify
 NotifyAccess=main
@@ -29,6 +33,7 @@ CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 Environment="RUST_LOG=info"
 ExecStart=/usr/local/bin/pingclair run /etc/Pingclair/Pingclairfile
 ExecReload=/usr/local/bin/pingclair service apply-reload
+Sockets=pingclair.socket
 WorkingDirectory=/var/lib/pingclair
 Restart=on-failure
 RestartPreventExitStatus=1
@@ -49,7 +54,8 @@ NoNewPrivileges=true
 - unit 不使用 `ExecStartPre` 執行 `validate`，因為 `RestartPreventExitStatus=` 只適用於主行程，無法阻止失敗的前置命令被持續重試。伺服器會在綁定監聽器前編譯設定；無效設定以結束碼 1 終止，讓 unit 保持失敗狀態。
 - `RuntimeDirectory=pingclair`（`0700`）與
   `ExecReload=/usr/local/bin/pingclair service apply-reload`：不再使用送完就總是回傳結束碼 `0` 的非同步 `kill` 訊號，而是由 `ExecReload` 連線至 `/run/pingclair/control.sock`（`0600`）同步執行重載、將判定結果寫入 unit 狀態列（`Serving (reloaded …)`、`Reload rejected (restart required): …`、`Reload rejected: …` 或 `Reload failed: …`），並在未能套用新設定時以非零結束碼返回（[issue #349](https://github.com/dorianverlaine/pingclair/issues/349)）。直接對行程送出 `SIGUSR1` 仍走同一段重載邏輯，`SIGHUP` 繼續被刻意忽略（[issue #66](https://github.com/dorianverlaine/pingclair/issues/66)）。完整說明見下方的[重載一節](#-重載意味著什麼)。
-- `Restart=on-failure` 搭配 `RestartPreventExitStatus=1` 與 `RestartSec=5s`：結束碼 1 代表設定或憑證儲存區完全無法使用，所以 unit 會停在 `failed`，等維運人員查看，而不是每五秒重試一次。其他任何失敗都會重啟。
+- `Wants=pingclair.socket` 與 `Sockets=pingclair.socket`（`v0.3.0-alpha.8`）：當 `pingclair.socket` 處於啟用狀態時，`systemd` 會在 `systemctl restart pingclair` 期間保持 TCP 80、TCP 443 與 UDP 443 開啟，並透過 `LISTEN_FDS`（`sd_listen_fds(3)`）將這些檔案描述子交給新行程，消除切換期間的連線拒絕。Pingclair 會在建立任何執行緒前讀取並移除 `LISTEN_PID`、`LISTEN_FDS` 與 `LISTEN_FDNAMES`，依解析後的 `SocketAddr` 配對繼承的 socket，套用 `FD_CLOEXEC` 與 `O_NONBLOCK`，並在宣告就緒前關閉未認領的描述子。此 socket unit 刻意不設 `PartOf=pingclair.service`，以免重啟服務時一併重啟 socket；由於 `Wants=` 是弱相依，未安裝 `pingclair.socket` 的環境仍維持一般綁定行為。
+- `Restart=on-failure` 搭配 `RestartPreventExitStatus=1` 與 `RestartSec=5s`：結束碼 1 代表設定或憑證儲存區完全無法使用，所以 unit 會停在 `failed`，等維運人員查看，而不是每五秒重試一次。其他任何失敗都會重啟。當 `pingclair.socket` 仍處於啟用狀態時，連向 80/443 的流量仍可能透過 socket activation 喚起服務，直到觸發 `StartLimitBurst=`；若要讓異常的 unit 維持停止狀態，請使用 `pc service stop`（或同時停止 `pingclair.socket` 與 `pingclair.service`）。
 - `ProtectSystem=full`、`PrivateTmp`、`NoNewPrivileges`、`LimitNPROC` 與 `LimitNOFILE`：伺服器只拿到它需要的檔案系統視野與行程限制，僅此而已。
 
 兩種安裝路徑寫出的都是同一個檔案。一行式安裝內嵌了 `scripts/pingclair.service` 逐位元組相同的副本——兩者一旦不同，`just repo-lint` 就會失敗——所以全新的 `curl | bash` 安裝與從原始碼 checkout 安裝會產生相同的 unit，而且在兩種路徑上，`systemd-analyze verify /etc/systemd/system/pingclair.service` 都不會對這個 unit 提出任何問題。
@@ -128,7 +134,7 @@ sudo pingclair validate /etc/Pingclair/Pingclairfile
 
 ## 🛑 停止意味著什麼
 
-`systemctl stop` 送出 `SIGTERM`。伺服器先讓 `/ready` 回應 `503`，停止接受新請求，再等待執行中的請求完成，最長為 `grace_period`（預設 30 秒）。期限到達時關閉仍存活的 QUIC 連線。重啟在兩個行程之間會有連線空窗；只改網站政策時優先重載。
+`systemctl stop pingclair` 送出 `SIGTERM`。伺服器先讓 `/ready` 回應 `503`，停止接受新請求，再等待執行中的請求完成，最長為 `grace_period`（預設 30 秒）。期限到達時關閉仍存活的 QUIC 連線。當 `pingclair.socket` 處於啟用狀態時，`systemctl restart pingclair` 會把開啟中的 TCP 與 UDP socket 直接交接給新行程，不會拒絕新連線；切換期間，新的 TCP 連線會留在核心 backlog（`Backlog=65535`），UDP/QUIC 資料包會留在 socket 緩衝區。若未啟用 `pingclair.socket`，重啟期間在新行程完成綁定前會短暫拒絕新連線。只改受支援的網站政策時，仍可優先使用重載。使用 `pc service stop`（或 `sudo systemctl stop pingclair.socket pingclair.service`）可避免停止後被連入流量再次 socket-activate。
 
 ## 📜 日誌
 

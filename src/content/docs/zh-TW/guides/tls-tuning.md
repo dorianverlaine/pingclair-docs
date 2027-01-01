@@ -10,7 +10,7 @@ description: Pingclair 遵循哪些 TLS 與協定設定、指名拒絕哪些，�
 
 Pingclair 會為網站名稱自動取得憑證。本頁說明如何設定憑證來源、HTTP/3 與用戶端憑證驗證。不支援的 TLS 選項會在載入時被拒絕。
 
-📌 本頁描述 **v0.3.0-alpha.6**。
+📌 本頁描述 **v0.3.0-alpha.8**。
 
 ## 🧾 開始之前
 
@@ -89,6 +89,34 @@ https://internal.test {
 
 精確名稱網站的 `client_auth` 優先於萬用字元網站；精確網站沒有此區塊時，不要求用戶端憑證。若仍需要驗證，請在精確網站明確加入 `client_auth`。憑證用途擴充欄位若排除用戶端驗證，握手會被拒絕。
 
+自 **v0.3.0-alpha.8** 起，`trust_pool file` 接受位置路徑（`trust_pool file ./certs/ca-a.pem ./certs/ca-b.pem`）或 `{ pem_file ... }` 區塊（兩者不可混用），重複的 `trust_pool` 指令會被拒絕，空白信任集區也會在載入時 fail closed。
+
+自 **v0.3.0-alpha.8** 起，持有 IP 字面憑證的伺服器在用戶端未送出 SNI 時也會提供該憑證，而出站 TLS 交握會啟用混合後量子金鑰交換（`X25519MLKEM768`，不支援時於一個 RTT 內退回 `X25519`）。
+
+## 🗄️ 共用 TLS 儲存（`storage s3` 與 `storage redis`）
+
+自 **v0.3.0-alpha.8** 起，多節點部署可在全域選項區塊使用 `storage s3` 或 `storage redis` 共用 ACME 帳號憑證、HTTP-01 挑戰、三檔憑證與內部 CA 內容：
+
+```caddyfile
+{
+    storage s3 my-cert-bucket {
+        region us-east-1
+        prefix pingclair-tls
+    }
+}
+```
+
+```caddyfile
+{
+    storage redis 127.0.0.1:6379 {
+        key_prefix pingclair-tls
+        tls_enabled true
+    }
+}
+```
+
+兩種後端皆會在啟動時測試連線、失敗時 fail closed 而不會退回本機 `$PINGCLAIR_TLS_STORE`、停用本機 `autosave.json`、在 `Debug` 輸出與 Admin `/config` 讀取中遮罩憑證，並使用有界分頁（`MAX_LIST_PAGE_SIZE = 256`、`MAX_LIST_TOTAL_KEYS = 65,536`）與 30 秒 TTL 鎖定。完整選項見[全域選項](/zh-TW/reference/directives/#global-options)。
+
 ## 📦 搬移憑證儲存區
 
 儲存區存放已簽發的憑證、ACME 帳號，以及內部憑證授權單位。以套件安裝時，它位於 `/var/lib/pingclair/.local/share/pingclair`，也就是服務帳號家目錄底下的資料目錄。以其他使用者身分執行的命令，會去找該使用者自己的資料目錄，所以範例都設定了 `PINGCLAIR_TLS_STORE`；少了它，root 會使用 `/root/.local/share/pingclair`。`storage-export` 與 `storage-import` 負責搬移儲存區：
@@ -111,15 +139,14 @@ sudo systemctl start pingclair
 
 📌 **0.2.0** : 內部憑證授權單位會照 Caddy 的方式存放在 `pki/authorities/local/` 底下。舊的 `internal/` 目錄不會被遷移：伺服器會建立新的憑證授權單位，每個用戶端都必須再次信任新的根憑證（`pingclair trust`）。全域的 `storage file_system <path>` 選項也能在設定中指定儲存區的位置。
 
-📌 **下一版：**公開 ACME 憑證也與 `tls internal` 相同，改用三檔目錄結構，存放在
+📌 **v0.3.0-alpha.6 / alpha.7：**公開 ACME 憑證也與 `tls internal` 相同，改用三檔目錄結構，存放在
 `certificates/<issuer_key>/<site>/<site>.{crt,key,json}`（例如
-`certificates/acme-v02.api.letsencrypt.org-directory/example.com/example.com.{crt,key,json}`
-或 `acme-staging-v02.api.letsencrypt.org-directory`）。目錄名稱保留 `.`，因此
+`certificates/acme-v02.api.letsencrypt.org-directory-<16hex>/example.com/example.com.{crt,key,json}`）。自 `v0.3.0-alpha.7` 起，`acme_issuer_key` 會在正規化目錄 URL 的雜湊後附加 16 個十六進位字元（SHA-256），避免不同 URL 在磁碟上碰撞。目錄名稱保留 `.`，因此
 `example.com` 與 `example_com` 不再共用同一個檔案；`<site>.json` 僅包含 `sans`
 與 `issuer_data`（`url`、`ca`、`account` 與選用的 `renewal_info`），不包含私鑰。
 舊版位於儲存區根目錄的 `<site_underscored>.json` 檔案會在啟動時自動驗證、寫入新的三檔目錄，並改名為
 `<name>.json.migrated` 而非直接刪除；無關的 JSON 檔案（例如 `acme-challenges.json`
-與 `autosave.json`）會維持不變。
+與 `autosave.json`）會維持不變。自 `v0.3.0-alpha.8` 起，Unix 上的 TLS 儲存目錄會以 `0700` 權限建立與限制。
 
 如果之後服務以 `Internal CA I/O error: Permission denied` 拒絕啟動，代表服務帳號無法寫入儲存區的檔案；執行 `sudo chown -R pingclair:pingclair /var/lib/pingclair/.local/share/pingclair` 即可修正，網站也會恢復回應。
 

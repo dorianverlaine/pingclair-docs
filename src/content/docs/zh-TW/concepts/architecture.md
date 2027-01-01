@@ -4,7 +4,7 @@ h1_emoji: '🏗️'
 description: 組成伺服器的各個 crate、請求穿過它們的路徑，以及 HTTP/1.1、HTTP/2 與 HTTP/3 行為不同的地方。
 ---
 
-Pingclair 支援 HTTP/1.1、HTTP/2 與 HTTP/3。各傳輸層負責處理協定資料，共用的政策層則負責路由、標頭規則、速率限制與存取日誌。本頁說明 **v0.3.0-alpha.6** 的組成元件、請求處理流程與協定差異。
+Pingclair 支援 HTTP/1.1、HTTP/2 與 HTTP/3。各傳輸層負責處理協定資料，共用的政策層則負責路由、標頭規則、速率限制與存取日誌。本頁說明 **v0.3.0-alpha.8** 的組成元件、請求處理流程與協定差異。
 
 ## 🧱 伺服器是由幾個 crate 組成的單一二進位檔
 
@@ -16,7 +16,8 @@ Pingclair 是一個 Cargo workspace。`pingclair` 二進位檔連結了下列 cr
 | `pingclair-config` | 設定編譯器：讀取 Pingclairfile、檢查它，並產出伺服器實際執行的設定。 |
 | `pingclair-proxy` | 基於 Pingora 的 HTTP/1.1 與 HTTP/2、基於 quiche 的 HTTP/3、負載平衡，以及共用的請求政策層。 |
 | `pingclair-l4` | 原始 TCP 分類、有界預讀、靜態與動態上游選擇、轉送，以及 Layer 4 工作階段政策。 |
-| `pingclair-static` | 靜態檔案服務：讀檔、MIME 類型、range 與條件式請求，以及串流。 |
+| `pingclair-static` | 靜態檔案服務：讀檔、MIME 類型、range 與條件式請求、串流，以及具名 `local`／唯讀 `s3` 檔案系統。 |
+| `pingclair-s3` | `storage s3` 與唯讀 `s3` 檔案系統後端共用的精簡 AWS SigV4 HTTP/1.1 用戶端。 |
 | `pingclair-fastcgi` | `php_fastcgi` 用來連到 PHP-FPM 的 FastCGI 用戶端。 |
 | `pingclair-tls` | 憑證管理：憑證檔案、內部憑證授權單位，以及 ACME 簽發。 |
 | `pingclair-api` | 用來檢視狀態與重新載入設定的 Admin API。 |
@@ -84,7 +85,7 @@ TLS 保持端到端。HTTP 使用的 redirect 與 reverse-proxy 政策不適用�
 
 有幾項行為會因協定而不同。列在這裡，免得有人在正式環境中才發現。
 
-| 領域 | v0.3.0-alpha.6 的行為 |
+| 領域 | v0.3.0-alpha.8 的行為 |
 | --- | --- |
 | Trailers | 任何協定都不轉送 request trailers。宣告了 trailers 的請求，會在回應開始前得到 `501`；若 HTTP/3 stream 的回應已經開始，則改為重設該 stream。上游回應若宣告了 trailers，會保留其狀態與本文，trailer 欄位則被丟棄。 |
 | `CONNECT` | 可用的 `host:port` 目標得到附帶 `Allow` 的 `405`，沒有可用連接埠的目標得到 `400`；HTTP/1.1 拒絕後關閉連線。 |
