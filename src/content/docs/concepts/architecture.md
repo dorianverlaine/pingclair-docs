@@ -104,7 +104,7 @@ dynamic DNS, limits, logging, and metrics.
 A few behaviors differ by protocol. They are listed here so that operators can
 account for them before deployment.
 
-| Area | Behavior in v0.3.0-alpha.8 |
+| Area | Current behavior (v0.3.0-alpha.8 and main) |
 | --- | --- |
 | Trailers | Request trailers are not forwarded on any protocol. A request that declares them is answered `501` before the response starts; an HTTP/3 stream whose response has already started is reset instead. On `main` after `v0.3.0-alpha.8`, undeclared HTTP/1 chunked request trailers (and HTTP-chunked `x-amz-trailer` requests) also fail closed with `501` and close the connection instead of being discarded. An upstream response that advertises trailers keeps its status and body; the trailer fields are dropped. |
 | Informational responses (`1xx`) | On `v0.3.0-alpha.8`, `103 Early Hints` reaches HTTP/1.1 clients. On `main` after `v0.3.0-alpha.8`, HTTP/2 forwards `1xx` responses as well via a vendored `pingora-core` patch (ignoring `101` and late `1xx`, stripping connection-specific headers). HTTP/3 skips them by design. |

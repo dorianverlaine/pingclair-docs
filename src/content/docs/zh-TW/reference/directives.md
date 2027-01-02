@@ -603,7 +603,7 @@ Context:  global options
 | 選項 | 預設值 | 行為 |
 | --- | --- | --- |
 | `max_connections` | `1024` | 此監聽器的並行工作階段，範圍 1 至 4096；另受行程上限 4096 限制。 |
-| `max_connections_per_ip` | 停用 | TCP 監聽器上每個正規化用戶端 IP 的並行工作階段上限（`1` 至 `4096`，不得超過 `max_connections`；`v0.3.0-alpha.8` 之後的 `main`）。拒絕時記錄結果 `connection_limit`（狀態碼 `429`）。 |
+| `max_connections_per_ip` | 停用 | TCP 監聽器上每個正規化用戶端 IP 的並行工作階段上限（`1` 至 `4096`，不得超過 `max_connections`；`v0.3.0-alpha.8` 之後的 `main`）。未啟用入站 `proxy_protocol` 時，於建立工作階段前拒絕並遞增 `l4_admission_rejections_total`（不記錄 `connection_limit`）；啟用入站 `proxy_protocol` 時，於標頭解析後記錄結果 `connection_limit`（狀態碼 `429`），不遞增 `l4_admission_rejections_total`。 |
 | `preread_timeout` | `30s` | 分類連線的最長時間，逾時後關閉。 |
 | `preread_buffer_size` | `16k` | 保留的 ClientHello 位元組上限。 |
 | `proxy_connect_timeout` | `60s` | 連接上游的總時間。 |

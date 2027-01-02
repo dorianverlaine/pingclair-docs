@@ -260,7 +260,7 @@ Layer 4 大小使用二進位的 `k` 與 `m` 單位；位元組速率另支援�
 | `ip_hash` | 針對正規化用戶端 IP 計算帶金鑰 SipHash，在符合條件的成員間選取。 |
 | `random` | 對符合條件的成員執行加權偽隨機選取。 |
 
-TCP `connect()` 失敗時，Pingclair 會在 `proxy_connect_timeout` 內故障轉移至其他符合條件的健康成員。故障轉移僅限連線階段：一旦資料已送往上游，Pingclair 不會將串流重播到其他後端。
+TCP `connect()` 失敗時，Pingclair 會在 `proxy_connect_timeout` 內故障轉移至其他符合條件的健康成員，最多嘗試 4 個不同的集區成員（`MAX_FAILOVER_MEMBERS = 4`），且每個成員最多嘗試 4 個位址；非最後一個成員的嘗試（以及單一成員內的多位址嘗試）每次上限為 `2s`，避免單一無法連線的對端耗盡故障轉移預算。故障轉移僅限連線階段：一旦資料已送往上游，Pingclair 不會將串流重播到其他後端。
 
 ## 🩺 執行主動健康檢查
 
@@ -305,7 +305,7 @@ TCP `connect()` 失敗時，Pingclair 會在 `proxy_connect_timeout` 內故障�
 | `http_body` | 無 | 回應本文必須包含的子字串（1 至 4096 位元組）。須搭配 `http_path`。 |
 | `terminate_on_unhealthy` | 停用 | 裸旗標。成員轉為不健康時，關閉已連向該成員的既有工作階段。 |
 
-成員啟動時預設為健康且作用中連線數為零。HTTP 探測最多緩衝 64 KiB 回應本文，全行程在作用中與汰換中的重載世代間最多同時執行 32 個主動健康探測。`udp/` 監聽器、單一位置參數上游與 `dynamic a` 來源會拒絕 `health_check`。
+成員啟動時預設為健康且作用中連線數為零。HTTP 探測最多緩衝 64 KiB 的 HTTP 回應（狀態列、標頭與本文），全行程在作用中與汰換中的重載世代間最多同時執行 32 個主動健康探測。`udp/` 監聽器、單一位置參數上游與 `dynamic a` 來源會拒絕 `health_check`。
 
 主動健康檢查匯出兩個有界基數的 Prometheus 指標，僅使用監聽器位址與從 1 開始的 `route`、`member` 序號標籤（不包含 IP、連接埠或主機名稱）：
 
@@ -358,7 +358,9 @@ Pingclair 會在載入與重新載入時探測透明通訊端支援；在非 Lin
 
 - `proxy_upload_rate` 與 `proxy_download_rate` 在每個方向使用零配置權杖桶（token bucket），突發容量上限為 `min(buffer_size, rate, max(rate / 10, 1))`。尾碼 `k`、`m`、`g` 代表 1024 的冪次（位元組／秒）。
 - `max_connections_per_ip` 以正規化後的 IP 為鍵（因此 `::ffff:192.0.2.1` 與 `192.0.2.1` 共用同一個計數桶），並在最後一個工作階段 guard 釋放時移除空項目。有入站 `proxy_protocol` 的監聽器會在標頭解析後，改以受信任 PROXY 標頭宣告的用戶端 IP 套用上限。
-- 被 `max_connections_per_ip` 拒絕的工作階段會遞增 `l4_admission_rejections_total`，並以 `connection_limit` 結果（狀態碼 `429`）寫入串流記錄。
+- 被 `max_connections_per_ip` 拒絕的連線依是否啟用入站 `proxy_protocol` 分為兩條互斥路徑：
+  - **未啟用入站 `proxy_protocol`：** 在 accept 迴圈、建立工作階段任務前拒絕；遞增 `l4_admission_rejections_total`，不會在 `l4_connections_total` 或存取記錄寫入 `connection_limit`／`429`。
+  - **啟用入站 `proxy_protocol`：** 在標頭解析後於 `serve_admitted` 內拒絕；在 `l4_connections_total` 與存取記錄寫入結果 `connection_limit`（狀態碼 `429`），不會遞增 `l4_admission_rejections_total`。
 - 這三個選項皆僅限 TCP，`udp/` 監聽器會拒絕它們。
 
 ## 🌐 使用動態 DNS 來源

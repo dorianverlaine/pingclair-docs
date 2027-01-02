@@ -848,7 +848,7 @@ Listener options:
 | Option | Default | Behavior |
 | --- | --- | --- |
 | `max_connections` | `1024` | Concurrent sessions for this listener, from 1 through 4096. A process-wide ceiling of 4096 also applies. |
-| `max_connections_per_ip` | disabled | Concurrent sessions per canonicalized client IP on TCP listeners (`1`–`4096`, at most `max_connections`; `main` after `v0.3.0-alpha.8`). Refusals record outcome `connection_limit` (status `429`). |
+| `max_connections_per_ip` | disabled | Concurrent sessions per canonicalized client IP on TCP listeners (`1`–`4096`, at most `max_connections`; `main` after `v0.3.0-alpha.8`). Without inbound `proxy_protocol`, refusals increment `l4_admission_rejections_total` before session spawn (no `connection_limit` record); with inbound `proxy_protocol`, refusals record `connection_limit` (status `429`) without incrementing `l4_admission_rejections_total`. |
 | `preread_timeout` | `30s` | Maximum time to classify a connection before closing it. |
 | `preread_buffer_size` | `16k` | Maximum retained ClientHello bytes. |
 | `proxy_connect_timeout` | `60s` | Total upstream connection budget. |

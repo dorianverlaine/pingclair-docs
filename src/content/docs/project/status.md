@@ -151,7 +151,9 @@ of a tagged release:
   `l4_upstream_health` / `l4_health_probes_total` metrics.
 - **Layer 4 byte-rate limits and per-source caps (`#455` / `#421`):**
   `proxy_upload_rate`, `proxy_download_rate`, `max_connections_per_ip`
-  (`connection_limit` / `429`), and strict TCP-only UDP validation.
+  (`l4_admission_rejections_total` before spawn without inbound
+  `proxy_protocol`, or `connection_limit` / `429` after header parsing with
+  inbound `proxy_protocol`), and strict TCP-only UDP validation.
 - **HTTP and proxy fixes (`#452` / `#207`, `#457` / `#296`, `#459` / `#257`):**
   HTTP/2 `103 Early Hints` forwarding, HTTP/1 known-`Content-Length` per-chunk
   streaming flush, and fail-closed `501` rejection for undeclared HTTP/1

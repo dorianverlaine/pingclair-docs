@@ -92,8 +92,10 @@ Pingclairfile 接受[指令參考](/zh-TW/reference/directives/)列出的 Caddyf
   HTTP/1.1 探測、`rise`、`fall`、`terminate_on_unhealthy`，以及
   `l4_upstream_health`／`l4_health_probes_total` 指標。
 - **Layer 4 位元組速率限制與單一來源連線上限（`#455`／`#421`）：**
-  `proxy_upload_rate`、`proxy_download_rate`、`max_connections_per_ip`
-  （`connection_limit`／`429`），以及嚴格的 UDP 僅限 TCP 選項驗證。
+  `proxy_upload_rate`、`proxy_download_rate`、`max_connections_per_ip`（未啟用
+  入站 `proxy_protocol` 時於建立工作階段前遞增 `l4_admission_rejections_total`；
+  啟用入站 `proxy_protocol` 時於標頭解析後記錄 `connection_limit`／`429`），
+  以及嚴格的 UDP 僅限 TCP 選項驗證。
 - **HTTP 與代理修正（`#452`／`#207`、`#457`／`#296`、`#459`／`#257`）：**
   HTTP/2 `103 Early Hints` 轉送、HTTP/1 已知 `Content-Length` 本文逐塊排空串流，
   以及對未宣告的 HTTP/1 分塊請求 trailers 以 `501` fail-closed 拒絕。

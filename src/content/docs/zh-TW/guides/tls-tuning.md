@@ -110,7 +110,7 @@ example.com {
 - Pingclair 會在 `suggestedWindow` 內均勻隨機選取續期時間（若 `suggestedWindow.start` 已過則立即續期）。後續輪詢若視窗未變，會保留既有的 `_selectedTime`。缺少或無效的 ARI 中繼資料會退回使用 `renewal_window_ratio`。
 - `Retry-After` 接受秒數或 HTTP-date 格式，限制於 `5m` 至 `24h`（省略或無效時預設 `6h`）。
 - 當目錄提供 `renewalInfo` 時，續期訂單會帶入 RFC 9773 §5 的 `replaces` 欄位。若伺服器因 `replaces` 拒絕訂單（例如 `alreadyReplaced`、HTTP `409` 或缺少／不相符的回顯），Pingclair 會記錄警告並省略 `replaces` 重試一次。儲存新憑證後會清除過期的 `renewal_info`。
-- 在 TLS 交握期間若續期或取鎖失敗，Pingclair 會繼續提供尚未過期的既有憑證；背景續期常駐程式不使用此後備機制，讓失敗原因能正常記錄於日誌。
+- 在 TLS 握手期間若續期或取鎖失敗，Pingclair 會繼續提供尚未過期的既有憑證；背景續期常駐程式不使用此後備機制，讓失敗原因能正常記錄於日誌。
 - 設定 `auto_https off` 時，續期與 ARI 輪詢常駐程式會完全停用，不產生任何對外 ACME 或 ARI 流量。
 
 ## 🔒 TLS-ALPN-01 挑戰回應器（RFC 8737）
@@ -119,8 +119,8 @@ example.com {
 
 - TLS-ALPN-01 僅適用於 TCP TLS 監聽器（連接埠 443 或 `alt_tlsalpn_port`），絕不用於 QUIC／HTTP/3。萬用字元名稱（`*.`）無法使用 TLS-ALPN-01，仍須使用 DNS-01。
 - 在 `tls { issuer acme { … } }` 內，`disable_http_challenge` 代表僅使用 TLS-ALPN-01，`disable_tlsalpn_challenge` 代表僅使用 HTTP-01。若未設定 DNS-01 卻同時停用兩者，驗證時會被拒絕。
-- 暫時性驗證憑證為自簽憑證，帶有關鍵的 `id-pe-acmeIdentifier` 擴充欄位（`1.3.6.1.5.5.7.1.31`）。`acme-tls/1` 交握會透過 `select_certificate_cb` 停用 session ticket。
-- `alt_tlsalpn_port <port>`（`1` 至 `65535`）會在該連接埠沒有既有 HTTPS 監聽器重疊綁定範圍時，啟動專屬的嚴格 ALPN 回應監聽器。它僅接受 `acme-tls/1`（拒絕缺少、非 `acme-tls/1` 或格式錯誤的 ALPN），不送出 mTLS `CertificateRequest`、略過 `default_sni`、輸出零個 HTTP 位元組、以 TLS `close_notify`（5 秒逾時）關閉連線，並將並行連線數限制在 256。
+- 暫時性驗證憑證為自簽憑證，帶有關鍵的 `id-pe-acmeIdentifier` 擴充欄位（`1.3.6.1.5.5.7.1.31`）。`acme-tls/1` 握手會透過 `select_certificate_cb` 停用 session ticket。
+- `alt_tlsalpn_port <port>`（`1` 至 `65535`）會在該連接埠沒有既有 HTTPS 監聽器重疊綁定範圍時，啟動專屬的嚴格 ALPN 回應監聽器；若與明文 HTTP 監聽器重疊則啟動失敗。它僅接受 `acme-tls/1`（拒絕缺少、非 `acme-tls/1` 或格式錯誤的 ALPN），不送出 mTLS `CertificateRequest`、略過 `default_sni`、輸出零個 HTTP 位元組、以 TLS `close_notify`（5 秒逾時）關閉連線，並將並行連線數限制在 256。
 - 使用共用儲存後端（`storage s3` 或 `storage redis`）時，作用中挑戰會透過個別網域鎖定寫入 `acme/tls-alpn/<sha256>.json`（15 分鐘 TTL、15 秒正向快取、1 秒負向快取，最多 16 個並行遠端查詢）。清理時會在鎖定下驗證 `keyAuthorization` 的 SHA-256 摘要後才刪除，避免誤刪重疊的新挑戰。
 
 ## 🔐 用戶端憑證
@@ -140,7 +140,7 @@ https://internal.test {
 }
 ```
 
-實測：沒有用戶端憑證的請求會在交握時失敗，同一個請求加上 `--cert client.crt --key client.key` 則回應 `200`。
+實測：沒有用戶端憑證的請求會在握手時失敗，同一個請求加上 `--cert client.crt --key client.key` 則回應 `200`。
 
 模式有 `request`、`require`、`verify_if_given` 與 `require_and_verify`。拼錯的模式會被拒絕，並附上完整清單 `(expected request, require, verify_if_given or require_and_verify)`。
 
@@ -150,7 +150,7 @@ https://internal.test {
 
 自 **v0.3.0-alpha.8** 起，`trust_pool file` 接受位置路徑（`trust_pool file ./certs/ca-a.pem ./certs/ca-b.pem`）或 `{ pem_file ... }` 區塊（兩者不可混用），重複的 `trust_pool` 指令會被拒絕，空白信任集區也會在載入時 fail closed。
 
-自 **v0.3.0-alpha.8** 起，持有 IP 字面憑證的伺服器在用戶端未送出 SNI 時也會提供該憑證，而出站 TLS 交握會啟用混合後量子金鑰交換（`X25519MLKEM768`，不支援時於一個 RTT 內退回 `X25519`）。
+自 **v0.3.0-alpha.8** 起，持有 IP 字面憑證的伺服器在用戶端未送出 SNI 時也會提供該憑證，而出站 TLS 握手會啟用混合後量子金鑰交換（`X25519MLKEM768`，不支援時於一個 RTT 內退回 `X25519`）。
 
 ## 🗄️ 共用 TLS 儲存（`storage s3` 與 `storage redis`）
 

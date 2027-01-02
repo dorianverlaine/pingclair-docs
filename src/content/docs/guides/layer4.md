@@ -306,9 +306,12 @@ must be `1` through `10000` (default `1`), and `max_connections` is optional
 | `random` | Weighted pseudo-random selection across eligible members. |
 
 When a TCP `connect()` attempt fails, Pingclair fails over to another eligible
-healthy member within `proxy_connect_timeout`. Failover is connect-only: once
-bytes are forwarded to an upstream, Pingclair never replays the stream onto a
-different backend.
+healthy member within `proxy_connect_timeout`, trying at most 4 distinct pool
+members (`MAX_FAILOVER_MEMBERS = 4`) and at most 4 addresses per member.
+Non-final member attempts (and multi-address attempts inside a member) are
+capped at `2s` each so one unreachable peer leaves time for failover. Failover
+is connect-only: once bytes are forwarded to an upstream, Pingclair never
+replays the stream onto a different backend.
 
 ## 🩺 Run active health checks
 
@@ -355,10 +358,10 @@ background probes inside a `health_check` block:
 | `terminate_on_unhealthy` | disabled | Bare flag. Closes established sessions connected to a member when it transitions to unhealthy. |
 
 Members start healthy with zero active connections. HTTP probes buffer at most
-64 KiB of the response body, and the process runs at most 32 active health
-probes concurrently across active and retiring reload generations. Health checks
-are refused on `udp/` listeners, positional single upstreams, and `dynamic a`
-sources.
+64 KiB of the HTTP response (status line, headers, and body), and the process
+runs at most 32 active health probes concurrently across active and retiring
+reload generations. Health checks are refused on `udp/` listeners, positional
+single upstreams, and `dynamic a` sources.
 
 Active health checks export two bounded-cardinality Prometheus metrics using
 listener addresses and one-based `route` and `member` ordinals (never IPs,
@@ -431,9 +434,15 @@ byte-rate pacing and per-source concurrent session caps:
   when the last session guard drops. On listeners with inbound
   `proxy_protocol`, the cap applies after header parsing using the trusted
   PROXY-asserted client IP.
-- Sessions refused by `max_connections_per_ip` increment
-  `l4_admission_rejections_total` and record stream outcome `connection_limit`
-  (status `429`).
+- **Without inbound `proxy_protocol`**, `max_connections_per_ip` rejects excess
+  connections in the accept loop before spawning a session task: Pingclair
+  increments `l4_admission_rejections_total` and does not record
+  `connection_limit` / `429` in `l4_connections_total` or the access log.
+- **With inbound `proxy_protocol`**, the cap runs inside `serve_admitted`
+  after header parsing using the trusted PROXY-asserted client IP: refusals
+  record stream outcome `connection_limit` (status `429`) in
+  `l4_connections_total` and the access log, and do not increment
+  `l4_admission_rejections_total`.
 - All three options are TCP-only and are refused on `udp/` listeners.
 
 ## 🌐 Use a dynamic DNS source

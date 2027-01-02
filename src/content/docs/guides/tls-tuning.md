@@ -177,7 +177,8 @@ first and falls back to **TLS-ALPN-01** (`acme-tls/1`) automatically:
   disabled on `acme-tls/1` handshakes via `select_certificate_cb`.
 - `alt_tlsalpn_port <port>` (`1`–`65535`) starts a dedicated strict-ALPN
   responder listener when no HTTPS listener already binds an overlapping scope on
-  that port. It accepts `acme-tls/1` only (rejecting missing or non-`acme-tls/1`
+  that port. Startup fails if `alt_tlsalpn_port` overlaps a plaintext HTTP
+  listener. It accepts `acme-tls/1` only (rejecting missing or non-`acme-tls/1`
   ALPN and malformed framing), sends no mTLS `CertificateRequest`, skips
   `default_sni`, writes zero HTTP bytes, closes with TLS `close_notify` (5 s
   timeout), and caps concurrency at 256 connections.
