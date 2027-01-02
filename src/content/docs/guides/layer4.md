@@ -51,6 +51,9 @@ identifies the forms that `v0.3.0-alpha.8` accepts:
 | `route [@name …] { proxy … }` | Supported. Routes follow declaration order and the first match wins. |
 | `proxy host:port` | Supported with one static source. A static hostname is resolved at load or reload. |
 | `proxy { upstream host:port; proxy_protocol v1\|v2 }` / `proxy host:port { proxy_protocol v1\|v2 }` | Supported for outbound HAProxy PROXY protocol v1 or v2 headers on static `upstream` or `dynamic a` routes. |
+| `proxy { proxy_bind transparent }` | Supported on Linux TCP listeners on `main` after `v0.3.0-alpha.8`. Refused on non-Linux hosts and `udp/` listeners. See [Bind the client source address on Linux](#-bind-the-client-source-address-on-linux). |
+| `proxy { upstream <addr> [weight <n>] [max_connections <n>]; lb_policy …; health_check { … } }` | Supported for static TCP upstream pools on `main` after `v0.3.0-alpha.8`. Refused on `udp/` listeners. See [Balance traffic across upstream pools](#balance-traffic-across-upstream-pools) and [Run active health checks](#-run-active-health-checks). |
+| `proxy_upload_rate`, `proxy_download_rate`, `max_connections_per_ip` | Supported on TCP listeners on `main` after `v0.3.0-alpha.8`. Refused on `udp/` listeners. See [Limit byte rates and per-source connections](#-limit-byte-rates-and-per-source-connections). |
 | `:8443 proxy_protocol { … }` / `trusted_proxies` | Supported on TCP listeners for inbound HAProxy PROXY protocol v1 and v2 headers, with static ranges, `private_ranges`, or `cloudflare`. |
 | An address block such as `udp/:5353 { … }` | Supported for UDP on `main` after `v0.3.0-alpha.8`. The `udp/` prefix follows caddy-l4; `tcp/` is accepted and is the default. See [Relay UDP datagrams](#-relay-udp-datagrams). |
 | `proxy udp/host:port` | Required on a `udp/` listener. A `udp/` upstream on a TCP listener, and an upstream without the prefix on a `udp/` listener, are refused. |
@@ -120,10 +123,13 @@ final byte counts before exit.
 Pingclair refuses TCP-only options on a `udp/` listener by name instead of
 ignoring them: `tls` matchers (including unused definitions in a
 Pingclairfile), `preread_timeout`, `preread_buffer_size`,
-`proxy_connect_timeout`, `proxy_half_close`, inbound and outbound
-`proxy_protocol`, `trusted_proxies`, and `dynamic a` upstreams. JSON
-configurations receive the same validation, except that explicit TCP-only fields
-equal to their TCP defaults (such as `proxy_half_close: false`) are accepted so
+`proxy_connect_timeout`, `proxy_half_close`, `proxy_upload_rate`,
+`proxy_download_rate`, `max_connections_per_ip`, inbound and outbound
+`proxy_protocol`, `trusted_proxies`, `proxy_bind transparent`, `dynamic a`
+upstreams, multi-upstream pools, `lb_policy`, and `health_check`. JSON
+configurations receive the same validation (`validate_udp_options` and
+`PreparedUdp::prepare`), except that explicit TCP-only scalar fields equal to
+their TCP defaults (such as `proxy_half_close: false`) are accepted so
 serialized configurations remain round-trippable. An upstream that resolves to
 the listener's own address is refused at load time because it would relay each
 datagram back to itself. Loops through two or more UDP listeners are refused as
@@ -247,15 +253,188 @@ Listener settings appear before the routes:
 | Setting | Default | Behavior |
 | --- | --- | --- |
 | `max_connections` | `1024` | Concurrent sessions admitted on this listener. The accepted range is 1 through 4096. A process-wide limit of 4096 also applies. |
+| `max_connections_per_ip` | disabled | Concurrent sessions per canonicalized client IP on TCP listeners (`1`–`4096`, at most `max_connections`). Available on `main` after `v0.3.0-alpha.8`. |
 | `preread_timeout` | `30s` | Maximum time to classify one connection. A timeout closes the connection. |
 | `preread_buffer_size` | `16k` | Maximum ClientHello bytes retained for classification. |
 | `proxy_connect_timeout` | `60s` | Total time allowed for upstream connection attempts. |
 | `proxy_timeout` | `600s` | Maximum inactivity between reads or writes in either direction. |
 | `proxy_buffer_size` | `16k` | Capacity of each relay direction. |
 | `proxy_half_close` | `off` | When enabled, EOF shuts down only the corresponding write direction. |
+| `proxy_upload_rate` | disabled | Client-to-upstream byte rate limit on TCP listeners (bytes/s, optional binary `k`/`m`/`g`). Available on `main` after `v0.3.0-alpha.8`. |
+| `proxy_download_rate` | disabled | Upstream-to-client byte rate limit on TCP listeners (bytes/s, optional binary `k`/`m`/`g`). Available on `main` after `v0.3.0-alpha.8`. |
 
-Layer 4 sizes use binary `k` and `m` units. A duration without a suffix is a
-number of seconds.
+Layer 4 sizes use binary `k` and `m` units; byte rates also accept binary `g`.
+A duration without a suffix is a number of seconds.
+
+<span id="balance-traffic-across-upstream-pools"></span>
+
+## ⚖️ Balance traffic across upstream pools
+
+On `main` after **v0.3.0-alpha.8**, a TCP `proxy` block can declare multiple
+static `upstream` entries with per-member `weight` and `max_connections`,
+paired with `lb_policy`:
+
+```caddyfile
+{
+    layer4 {
+        :8443 {
+            route {
+                proxy {
+                    lb_policy least_conn
+                    upstream 10.0.0.10:9443 weight 3 max_connections 256
+                    upstream 10.0.0.11:9443 {
+                        weight 1
+                        max_connections 128
+                    }
+                }
+            }
+        }
+    }
+}
+```
+
+Each `upstream` entry accepts inline options or a block (never both). `weight`
+must be `1` through `10000` (default `1`), and `max_connections` is optional
+(`1` through `4096`). Upstream pools are mutually exclusive with a positional
+`proxy <addr>` and with `dynamic a`.
+
+| `lb_policy` | Selection behavior |
+| --- | --- |
+| `round_robin` | Default. Weighted round-robin rotation across healthy members with capacity. |
+| `least_conn` | Weighted least active connections, compared without floating point. |
+| `ip_hash` | Keyed SipHash over the canonicalized client IP across eligible members. |
+| `random` | Weighted pseudo-random selection across eligible members. |
+
+When a TCP `connect()` attempt fails, Pingclair fails over to another eligible
+healthy member within `proxy_connect_timeout`. Failover is connect-only: once
+bytes are forwarded to an upstream, Pingclair never replays the stream onto a
+different backend.
+
+## 🩺 Run active health checks
+
+On `main` after **v0.3.0-alpha.8**, static TCP upstream pools support active
+background probes inside a `health_check` block:
+
+```caddyfile
+{
+    layer4 {
+        :8443 {
+            route {
+                proxy {
+                    lb_policy round_robin
+                    upstream 10.0.0.10:9443
+                    upstream 10.0.0.11:9443
+                    health_check {
+                        interval 10s
+                        timeout 2s
+                        rise 2
+                        fall 3
+                        http_path /healthz
+                        http_host backend.internal
+                        http_status 200
+                        http_body ok
+                        terminate_on_unhealthy
+                    }
+                }
+            }
+        }
+    }
+}
+```
+
+| Subdirective | Default | Bounds and behavior |
+| --- | --- | --- |
+| `interval` | `10s` | Delay between probe attempts per member (`500ms`–`1h`). |
+| `timeout` | `2s` | Total timeout per probe (`100ms`–`interval`). Capped at `interval` when omitted. |
+| `rise` | `2` | Consecutive successes required to mark an unhealthy member healthy (`1`–`100`). |
+| `fall` | `3` | Consecutive failures required to mark a healthy member unhealthy (`1`–`100`). |
+| `http_path` | none | Switches from a TCP connect probe to HTTP/1.1 `GET <path> HTTP/1.1` with `Connection: close`. Must start with `/`, max 2048 bytes, no whitespace or controls. |
+| `http_host` | member socket address | Optional `Host` header (1–255 bytes, no whitespace or controls). Requires `http_path`. |
+| `http_status` | `200` | Expected HTTP status code (`100`–`599`). Requires `http_path`. |
+| `http_body` | none | Substring required in the response body (1–4096 bytes). Requires `http_path`. |
+| `terminate_on_unhealthy` | disabled | Bare flag. Closes established sessions connected to a member when it transitions to unhealthy. |
+
+Members start healthy with zero active connections. HTTP probes buffer at most
+64 KiB of the response body, and the process runs at most 32 active health
+probes concurrently across active and retiring reload generations. Health checks
+are refused on `udp/` listeners, positional single upstreams, and `dynamic a`
+sources.
+
+Active health checks export two bounded-cardinality Prometheus metrics using
+listener addresses and one-based `route` and `member` ordinals (never IPs,
+ports, or hostnames):
+
+- `l4_upstream_health{listener, route, member}`: `1` when healthy, `0` when
+  unhealthy.
+- `l4_health_probes_total{listener, route, member, outcome}`: counter with
+  `outcome` set to `ok`, `timeout`, `io_error`, `status_mismatch`, or
+  `body_mismatch`.
+
+## 🎭 Bind the client source address on Linux
+
+On `main` after **v0.3.0-alpha.8**, set `proxy_bind transparent` inside a TCP
+`proxy` block so the upstream observes the downstream client's source IP:
+
+```caddyfile
+{
+    layer4 {
+        :8443 {
+            route {
+                proxy {
+                    upstream 10.0.0.10:9443
+                    proxy_bind transparent
+                }
+            }
+        }
+    }
+}
+```
+
+On Linux, Pingclair enables `IP_TRANSPARENT` for IPv4 or `IPV6_TRANSPARENT` for
+IPv6 (plus `SO_REUSEADDR`) and sets `IP_BIND_ADDRESS_NO_PORT` on IPv4 (ignoring
+`ENOPROTOOPT`) to defer ephemeral port reservation until `connect()`. The host
+requires `CAP_NET_ADMIN` or `CAP_NET_RAW` and policy routing (`ip rule` and
+`ip route local`) so backend return traffic routes back through Pingclair.
+
+Pingclair probes transparent socket support at load and reload time, refuses
+`proxy_bind transparent` on non-Linux hosts and `udp/` listeners, rejects
+non-unicast client addresses and cross-family binds (IPv4 client to IPv6
+upstream or the reverse), and never falls back to a non-transparent connect.
+
+## 🚦 Limit byte rates and per-source connections
+
+On `main` after **v0.3.0-alpha.8**, TCP listeners support direction-specific
+byte-rate pacing and per-source concurrent session caps:
+
+```caddyfile
+{
+    layer4 {
+        :8443 {
+            max_connections 1024
+            max_connections_per_ip 16
+            proxy_upload_rate 512k
+            proxy_download_rate 2m
+
+            route {
+                proxy 127.0.0.1:9443
+            }
+        }
+    }
+}
+```
+
+- `proxy_upload_rate` and `proxy_download_rate` use a zero-allocation token
+  bucket per direction with burst capped at `min(buffer_size, rate, max(rate / 10, 1))`.
+  Suffixes `k`, `m`, and `g` denote binary powers of 1024 bytes per second.
+- `max_connections_per_ip` keys counters by canonicalized IP (so
+  `::ffff:192.0.2.1` and `192.0.2.1` share one bucket) and removes empty entries
+  when the last session guard drops. On listeners with inbound
+  `proxy_protocol`, the cap applies after header parsing using the trusted
+  PROXY-asserted client IP.
+- Sessions refused by `max_connections_per_ip` increment
+  `l4_admission_rejections_total` and record stream outcome `connection_limit`
+  (status `429`).
+- All three options are TCP-only and are refused on `udp/` listeners.
 
 ## 🌐 Use a dynamic DNS source
 
@@ -394,9 +573,11 @@ http://127.0.0.1:9090 {
 ```
 
 The `l4_*` metric families report connections, active sessions, bytes,
-durations, preread failures, upstream connection failures, DNS refreshes, and
-address attempts. See the [directive reference](/reference/directives/#layer4)
-for the listener options and matcher forms.
+durations, preread failures, upstream connection failures, DNS refreshes,
+address attempts, and (on `main` after `v0.3.0-alpha.8`) active pool health
+gauges and probe counters (`l4_upstream_health` and `l4_health_probes_total`).
+See the [directive reference](/reference/directives/#layer4) for the listener
+options and matcher forms.
 
 ## 🧪 Validate and test
 
@@ -437,8 +618,10 @@ test is complete.
 A reload applies route changes to new Layer 4 connections. Established tunnels
 keep the route, upstream socket, buffers, and limits with which they started.
 
-Changing a listener address, its HTTP or Admin port overlap, or its
-`max_connections` value requires a restart. A failed reload leaves the previous
+Changing a listener address, its HTTP or Admin port overlap, its
+`max_connections` value, or (on `main` after `v0.3.0-alpha.8`)
+`max_connections_per_ip`, `proxy_upload_rate`, or `proxy_download_rate`
+requires a restart (`409 restart_required`). A failed reload leaves the previous
 Layer 4 configuration in service.
 
 ## ⚠️ Failure modes
@@ -454,14 +637,16 @@ Layer 4 configuration in service.
 
 ## 🚫 Alpha boundaries
 
-Layer 4 does not support TLS termination, wildcard SNI matching through
-`layer4`, or weighted load balancing. UDP relay requires a version after `v0.3.0-alpha.8`.
+Layer 4 does not support TLS termination or wildcard SNI matching through
+`layer4`. UDP relay, Linux `proxy_bind transparent`, multi-upstream pools with
+`lb_policy`, active `health_check`, `proxy_upload_rate`, `proxy_download_rate`,
+and `max_connections_per_ip` are on `main` after `v0.3.0-alpha.8` pending the
+next release.
 
-Each listener block names one address, each route names one static or dynamic
-upstream, and each route body contains one `proxy` handler. The syntax follows
-the structure of a caddy-l4 `layer4` block, but this is a deliberately bounded
-subset rather than full caddy-l4 compatibility. Unsupported options are
-refused during validation.
+Each listener block names one address, and each route body contains one `proxy`
+handler. The syntax follows the structure of a caddy-l4 `layer4` block, but
+this is a deliberately bounded subset rather than full caddy-l4 compatibility.
+Unsupported options are refused during validation.
 
 ## 🧭 Related pages
 

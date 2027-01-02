@@ -44,6 +44,9 @@ TLS 不會在此終止。上游收到用戶端的 ClientHello 並執行握手。
 | `route [@name …] { proxy … }` | 支援。路由依宣告順序評估，第一條符合的路由優先。 |
 | `proxy host:port` | 支援一個靜態來源。靜態主機名稱只在載入或重新載入時解析。 |
 | `proxy { upstream host:port; proxy_protocol v1\|v2 }`／`proxy host:port { proxy_protocol v1\|v2 }` | 支援在靜態 `upstream` 或 `dynamic a` 路由輸出 HAProxy PROXY protocol v1 或 v2 標頭。 |
+| `proxy { proxy_bind transparent }` | 在 `v0.3.0-alpha.8` 之後的 `main` 支援 Linux TCP 監聽器。非 Linux 主機與 `udp/` 監聽器會被拒絕。見[在 Linux 上綁定用戶端來源位址](#-在-linux-上綁定用戶端來源位址)。 |
+| `proxy { upstream <addr> [weight <n>] [max_connections <n>]; lb_policy …; health_check { … } }` | 在 `v0.3.0-alpha.8` 之後的 `main` 支援靜態 TCP 上游集區。`udp/` 監聽器會被拒絕。見[跨上游集區平衡流量](#跨上游集區平衡流量)與[執行主動健康檢查](#-執行主動健康檢查)。 |
+| `proxy_upload_rate`、`proxy_download_rate`、`max_connections_per_ip` | 在 `v0.3.0-alpha.8` 之後的 `main` 支援 TCP 監聽器。`udp/` 監聽器會被拒絕。見[限制位元組速率與單一來源連線數](#-限制位元組速率與單一來源連線數)。 |
 | `:8443 proxy_protocol { … }`／`trusted_proxies` | 支援在 TCP 監聽器解析入站 HAProxy PROXY protocol v1 與 v2 標頭，可搭配靜態範圍、`private_ranges` 或 `cloudflare`。 |
 | `udp/:5353 { … }` 形式的位址區塊 | 在 `v0.3.0-alpha.8` 之後的 `main` 支援 UDP。`udp/` 前綴沿用 caddy-l4；`tcp/` 可接受，且為預設。見[轉送 UDP 資料包](#-轉送-udp-資料包)。 |
 | `proxy udp/host:port` | `udp/` 監聽器必須使用。TCP 監聽器上的 `udp/` 上游，以及 `udp/` 監聽器上沒有前綴的上游，都會被拒絕。 |
@@ -98,8 +101,10 @@ UDP 來源位址未經驗證，而回覆會送往該來源位址。位於 DNS �
 
 在 `udp/` 監聽器上，Pingclair 會依名稱拒絕僅限 TCP 的選項，而不是忽略它們：`tls` 匹配器（包含 Pingclairfile 中未被引用的定義）、
 `preread_timeout`、`preread_buffer_size`、`proxy_connect_timeout`、`proxy_half_close`、
-入站與出站 `proxy_protocol`、`trusted_proxies`，以及 `dynamic a` 上游。JSON 設定使用相同的驗證，
-但為了讓序列化後的設定可以來回載入，等於 TCP 預設值的明確欄位（例如 `proxy_half_close: false`）仍會被接受。
+`proxy_upload_rate`、`proxy_download_rate`、`max_connections_per_ip`、
+入站與出站 `proxy_protocol`、`trusted_proxies`、`proxy_bind transparent`、`dynamic a` 上游、
+多上游集區、`lb_policy` 與 `health_check`。JSON 設定使用相同的驗證（`validate_udp_options` 與 `PreparedUdp::prepare`），
+但為了讓序列化後的設定可以來回載入，等於 TCP 預設值的明確純量欄位（例如 `proxy_half_close: false`）仍會被接受。
 解析到監聽器自身位址的上游會在載入時被拒絕，因為它會把每個資料包轉回自己。經過兩個以上 UDP 監聽器的迴圈同樣會被拒絕；由於 UDP 上游只在載入或重新載入時解析，若由外部跳點轉回監聽器，則由工作階段上限約束。
 
 回覆由監聽器自己的通訊端送出。主機有多個位址時，請把監聽器綁定到特定位址
@@ -209,14 +214,152 @@ ClientHello 時，Pingclair 會關閉連線。
 | 設定 | 預設值 | 行為 |
 | --- | --- | --- |
 | `max_connections` | `1024` | 此監聽器允許的並行工作階段數。可設定 1 至 4096，另受行程上限 4096 限制。 |
+| `max_connections_per_ip` | 停用 | TCP 監聽器上每個正規化用戶端 IP 的並行工作階段上限（`1` 至 `4096`，不得超過 `max_connections`）。在 `v0.3.0-alpha.8` 之後的 `main` 提供。 |
 | `preread_timeout` | `30s` | 分類單一連線的最長時間。逾時會關閉連線。 |
 | `preread_buffer_size` | `16k` | 分類時保留的 ClientHello 位元組上限。 |
 | `proxy_connect_timeout` | `60s` | 嘗試連接上游的總時間。 |
 | `proxy_timeout` | `600s` | 任一方向兩次讀寫之間的最長閒置時間。 |
 | `proxy_buffer_size` | `16k` | 每個轉送方向的緩衝容量。 |
 | `proxy_half_close` | `off` | 啟用時，EOF 只關閉對應的寫入方向。 |
+| `proxy_upload_rate` | 停用 | TCP 監聽器用戶端往上游的位元組速率上限（位元組／秒，選用二進位 `k`／`m`／`g`）。在 `v0.3.0-alpha.8` 之後的 `main` 提供。 |
+| `proxy_download_rate` | 停用 | TCP 監聽器上游往用戶端的位元組速率上限（位元組／秒，選用二進位 `k`／`m`／`g`）。在 `v0.3.0-alpha.8` 之後的 `main` 提供。 |
 
-Layer 4 大小使用二進位的 `k` 與 `m` 單位。沒有接尾字元的時間是秒數。
+Layer 4 大小使用二進位的 `k` 與 `m` 單位；位元組速率另支援二進位的 `g`。沒有接尾字元的時間是秒數。
+
+<span id="跨上游集區平衡流量"></span>
+
+## ⚖️ 跨上游集區平衡流量
+
+在 **v0.3.0-alpha.8** 之後的 `main`，TCP `proxy` 區塊可宣告多筆靜態 `upstream` 項目，各自設定 `weight` 與 `max_connections`，並搭配 `lb_policy`：
+
+```caddyfile
+{
+    layer4 {
+        :8443 {
+            route {
+                proxy {
+                    lb_policy least_conn
+                    upstream 10.0.0.10:9443 weight 3 max_connections 256
+                    upstream 10.0.0.11:9443 {
+                        weight 1
+                        max_connections 128
+                    }
+                }
+            }
+        }
+    }
+}
+```
+
+每個 `upstream` 項目接受行內選項或區塊形式（兩者不可混用）。`weight` 範圍為 `1` 至 `10000`（預設 `1`），`max_connections` 為選用（`1` 至 `4096`）。上游集區與位置參數 `proxy <addr>` 及 `dynamic a` 互斥。
+
+| `lb_policy` | 選取行為 |
+| --- | --- |
+| `round_robin` | 預設值。對健康且有容量的成員執行加權輪詢。 |
+| `least_conn` | 加權最少作用中連線數，以無浮點運算比較。 |
+| `ip_hash` | 針對正規化用戶端 IP 計算帶金鑰 SipHash，在符合條件的成員間選取。 |
+| `random` | 對符合條件的成員執行加權偽隨機選取。 |
+
+TCP `connect()` 失敗時，Pingclair 會在 `proxy_connect_timeout` 內故障轉移至其他符合條件的健康成員。故障轉移僅限連線階段：一旦資料已送往上游，Pingclair 不會將串流重播到其他後端。
+
+## 🩺 執行主動健康檢查
+
+在 **v0.3.0-alpha.8** 之後的 `main`，靜態 TCP 上游集區支援在 `health_check` 區塊設定背景主動探測：
+
+```caddyfile
+{
+    layer4 {
+        :8443 {
+            route {
+                proxy {
+                    lb_policy round_robin
+                    upstream 10.0.0.10:9443
+                    upstream 10.0.0.11:9443
+                    health_check {
+                        interval 10s
+                        timeout 2s
+                        rise 2
+                        fall 3
+                        http_path /healthz
+                        http_host backend.internal
+                        http_status 200
+                        http_body ok
+                        terminate_on_unhealthy
+                    }
+                }
+            }
+        }
+    }
+}
+```
+
+| 子指令 | 預設值 | 範圍與行為 |
+| --- | --- | --- |
+| `interval` | `10s` | 每個成員兩次探測之間的間隔（`500ms` 至 `1h`）。 |
+| `timeout` | `2s` | 單次探測的總逾時時間（`100ms` 至 `interval`）。未指定時上限為 `interval`。 |
+| `rise` | `2` | 將不健康成員標記為健康所需的連續成功次數（`1` 至 `100`）。 |
+| `fall` | `3` | 將健康成員標記為不健康所需的連續失敗次數（`1` 至 `100`）。 |
+| `http_path` | 無 | 由 TCP 連線探測切換為 HTTP/1.1 `GET <path> HTTP/1.1`（附 `Connection: close`）。必須以 `/` 開頭，上限 2048 位元組，不可含空白或控制字元。 |
+| `http_host` | 成員通訊端位址 | 選用 `Host` 標頭（1 至 255 位元組，不可含空白或控制字元）。須搭配 `http_path`。 |
+| `http_status` | `200` | 預期的 HTTP 狀態碼（`100` 至 `599`）。須搭配 `http_path`。 |
+| `http_body` | 無 | 回應本文必須包含的子字串（1 至 4096 位元組）。須搭配 `http_path`。 |
+| `terminate_on_unhealthy` | 停用 | 裸旗標。成員轉為不健康時，關閉已連向該成員的既有工作階段。 |
+
+成員啟動時預設為健康且作用中連線數為零。HTTP 探測最多緩衝 64 KiB 回應本文，全行程在作用中與汰換中的重載世代間最多同時執行 32 個主動健康探測。`udp/` 監聽器、單一位置參數上游與 `dynamic a` 來源會拒絕 `health_check`。
+
+主動健康檢查匯出兩個有界基數的 Prometheus 指標，僅使用監聽器位址與從 1 開始的 `route`、`member` 序號標籤（不包含 IP、連接埠或主機名稱）：
+
+- `l4_upstream_health{listener, route, member}`：健康為 `1`，不健康為 `0`。
+- `l4_health_probes_total{listener, route, member, outcome}`：計數器，`outcome` 為 `ok`、`timeout`、`io_error`、`status_mismatch` 或 `body_mismatch`。
+
+## 🎭 在 Linux 上綁定用戶端來源位址
+
+在 **v0.3.0-alpha.8** 之後的 `main`，於 TCP `proxy` 區塊設定 `proxy_bind transparent`，讓上游看見下游用戶端的來源 IP：
+
+```caddyfile
+{
+    layer4 {
+        :8443 {
+            route {
+                proxy {
+                    upstream 10.0.0.10:9443
+                    proxy_bind transparent
+                }
+            }
+        }
+    }
+}
+```
+
+在 Linux 上，Pingclair 會為 IPv4 啟用 `IP_TRANSPARENT`、為 IPv6 啟用 `IPV6_TRANSPARENT`（並搭配 `SO_REUSEADDR`），且在 IPv4 上設定 `IP_BIND_ADDRESS_NO_PORT`（忽略 `ENOPROTOOPT`）以延後至 `connect()` 才保留暫時連接埠。主機必須具備 `CAP_NET_ADMIN` 或 `CAP_NET_RAW`，並設定策略路由（`ip rule` 與 `ip route local`），讓後端回程流量導回 Pingclair。
+
+Pingclair 會在載入與重新載入時探測透明通訊端支援；在非 Linux 主機與 `udp/` 監聽器拒絕 `proxy_bind transparent`；拒絕非單播來源位址與跨位址家族綁定（IPv4 用戶端連往 IPv6 上游或反之）；且絕不退回非透明連線。
+
+## 🚦 限制位元組速率與單一來源連線數
+
+在 **v0.3.0-alpha.8** 之後的 `main`，TCP 監聽器支援分方向的位元組速率控制與單一來源 IP 並行工作階段上限：
+
+```caddyfile
+{
+    layer4 {
+        :8443 {
+            max_connections 1024
+            max_connections_per_ip 16
+            proxy_upload_rate 512k
+            proxy_download_rate 2m
+
+            route {
+                proxy 127.0.0.1:9443
+            }
+        }
+    }
+}
+```
+
+- `proxy_upload_rate` 與 `proxy_download_rate` 在每個方向使用零配置權杖桶（token bucket），突發容量上限為 `min(buffer_size, rate, max(rate / 10, 1))`。尾碼 `k`、`m`、`g` 代表 1024 的冪次（位元組／秒）。
+- `max_connections_per_ip` 以正規化後的 IP 為鍵（因此 `::ffff:192.0.2.1` 與 `192.0.2.1` 共用同一個計數桶），並在最後一個工作階段 guard 釋放時移除空項目。有入站 `proxy_protocol` 的監聽器會在標頭解析後，改以受信任 PROXY 標頭宣告的用戶端 IP 套用上限。
+- 被 `max_connections_per_ip` 拒絕的工作階段會遞增 `l4_admission_rejections_total`，並以 `connection_limit` 結果（狀態碼 `429`）寫入串流記錄。
+- 這三個選項皆僅限 TCP，`udp/` 監聽器會拒絕它們。
 
 ## 🌐 使用動態 DNS 來源
 
@@ -334,8 +477,9 @@ http://127.0.0.1:9090 {
 ```
 
 `l4_*` 指標系列報告連線、作用中工作階段、位元組、持續時間、預讀失敗、上游連線失敗、
-DNS 重新整理與位址嘗試。監聽器選項與匹配器形式見
-[指令參考](/zh-TW/reference/directives/#layer4)。
+DNS 重新整理、位址嘗試，以及（在 `v0.3.0-alpha.8` 之後的 `main`）主動集區健康度
+量表與探測計數器（`l4_upstream_health` 與 `l4_health_probes_total`）。監聽器選項與
+匹配器形式見[指令參考](/zh-TW/reference/directives/#layer4)。
 
 ## 🧪 驗證與測試
 
@@ -372,8 +516,9 @@ openssl s_client \
 重新載入會對新的 Layer 4 連線套用路由變更。已建立的通道保留開始時使用的路由、
 上游 socket、緩衝與限制。
 
-變更監聽位址、HTTP 或 Admin 連接埠重疊，或 `max_connections` 值時，需要重新啟動。
-重新載入失敗時，先前的 Layer 4 設定會繼續服務。
+變更監聽位址、HTTP 或 Admin 連接埠重疊、`max_connections` 值，或（在 `v0.3.0-alpha.8`
+之後的 `main`）`max_connections_per_ip`、`proxy_upload_rate`、`proxy_download_rate` 時，
+需要重新啟動（`409 restart_required`）。重新載入失敗時，先前的 Layer 4 設定會繼續服務。
 
 ## ⚠️ 失敗模式
 
@@ -386,12 +531,14 @@ openssl s_client \
 
 ## 🚫 Alpha 邊界
 
-Layer 4 不支援 TLS 終止、透過 `layer4` 的萬用字元 SNI 比對，或加權負載平衡。
-UDP 轉送需要 `v0.3.0-alpha.8` 之後的版本。
+Layer 4 不支援 TLS 終止，也不支援透過 `layer4` 的萬用字元 SNI 比對。UDP 轉送、Linux
+`proxy_bind transparent`、搭配 `lb_policy` 的多上游集區、主動 `health_check`、
+`proxy_upload_rate`、`proxy_download_rate` 與 `max_connections_per_ip` 已合入
+`v0.3.0-alpha.8` 之後的 `main`，等待下次發行。
 
-每個監聽器區塊指定一個位址，每條路由指定一個靜態或動態上游，路由區塊內只有一個
-`proxy` 處理常式。語法沿用 caddy-l4 `layer4` 區塊的結構，但這是刻意限定範圍的
-子集，不是完整的 caddy-l4 相容性。不支援的選項會在驗證時被拒絕。
+每個監聽器區塊指定一個位址，路由區塊內只有一個 `proxy` 處理常式。語法沿用 caddy-l4
+`layer4` 區塊的結構，但這是刻意限定範圍的子集，不是完整的 caddy-l4 相容性。不支援的
+選項會在驗證時被拒絕。
 
 ## 🧭 相關頁面
 

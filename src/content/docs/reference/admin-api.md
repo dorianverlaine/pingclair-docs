@@ -83,11 +83,14 @@ second configuration surface kept in step with Caddy's module tree. What
   and the running document stays unchanged. A write without `If-Match` is
   unconditional. This does not extend conditional writes to `/load` or `/adapt`.
 - **Secrets are masked.** Reads show `[redacted]` in place of the admin token,
-  DNS provider credentials, basic-auth hashes, FastCGI `env` entries with
+  DNS provider credentials, ACME EAB `mac_key` values (`acme_eab` and `eab`,
+  `main` after `v0.3.0-alpha.8`), basic-auth hashes, FastCGI `env` entries with
   credential-like names, and header values named `Authorization`,
   `Proxy-Authorization`, `Cookie`, `Set-Cookie`, or containing `api-key`,
   `token`, `secret`, or `password`. The stored configuration keeps the real
-  values, and a traversal write (`PATCH /config/…`) edits them in place.
+  values, and a traversal write (`PATCH /config/…`) edits them in place. For
+  `acme_eab` and `eab`, placeholder restoration preserves `mac_key` only when
+  `key_id` matches the running value or is itself `[redacted]`.
 - **A document carrying `[redacted]` as a secret is refused** by `/load` and
   `POST /config`. Restore the original secret values before loading an exported
   document.
@@ -105,6 +108,7 @@ with `409` and `restart_required`, and nothing is applied:
 - adding or removing a listen address;
 - adding a TLS hostname;
 - changing a startup-fixed global policy, `metrics` and `trusted_proxies` included;
+- changing ACME issuer or challenge options (`ca`, `eab`, `ca_roots`, `preferred_chains`, `disable_http_challenge`, `disable_tlsalpn_challenge`, `alt_tlsalpn_port`) or Layer 4 `proxy_upload_rate`, `proxy_download_rate`, or `max_connections_per_ip` (`main` after `v0.3.0-alpha.8`);
 - enabling mutual TLS on a listener that allows session resumption.
 
 A process started without a configuration file is the exception: on Unix, its

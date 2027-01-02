@@ -62,7 +62,66 @@ https://internal.test {
 | 內部憑證授權單位 | `tls internal` | 實驗用名稱、私有源站、tunnel。 |
 | 你自己的檔案 | `tls { cert … key … }` | 在其他地方簽發的憑證。 |
 
-續期在背景執行。全域選項 `renewal_window_ratio` 以每張憑證有效期的比例，設定續期要提早多久開始。
+續期在背景執行。沒有可用的 ARI 排程時，全域選項 `renewal_window_ratio` 會以每張憑證有效期的比例，設定續期要提早多久開始。
+
+## 🔑 ACME External Account Binding 與 `issuer acme`
+
+在 **v0.3.0-alpha.8** 之後的 `main`，Pingclair 支援適用於 ZeroSSL 或私有 CA 等 ACME 授權單位的 RFC 8555 §7.3.4 External Account Binding（EAB），以及 Caddy 標準的 `tls { issuer acme { … } }` 子集：
+
+```caddyfile
+{
+    acme_eab {
+        key_id my-key-id
+        mac_key <base64url-hmac-key>
+    }
+}
+
+example.com {
+    tls {
+        issuer acme {
+            dir https://acme.example.test/directory
+            email ops@example.test
+            eab site-key-id <base64url-hmac-key>
+            trusted_roots /etc/ssl/acme-root.pem
+            preferred_chains smallest
+            disable_http_challenge
+            alt_tlsalpn_port 8443
+        }
+    }
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+- 全域 `acme_eab` 僅接受包含 `key_id` 與 `mac_key` 的區塊（兩者皆必填，不接受位置參數或重複宣告）。
+- 平面寫法 `tls { eab <key_id> <mac_key> }` 與 `tls { issuer acme { eab <key_id> <mac_key> } }` 共用相同的解析與驗證規則。
+- `mac_key` 必須是含填充或不含填充的 base64url（標準 `+`／`/` base64、空值、空白、格式錯誤的填充、非正規尾端位元與字面 `[redacted]` 預留位置都會被拒絕，且錯誤訊息不回顯金鑰內容）。
+- `acme_eab.mac_key` 與 `tls.eab.mac_key` 在 `Debug` 輸出與 Admin API 讀取中會遮罩為 `[redacted]`。透過 Admin 更新設定時，僅在 `key_id` 與執行中的 `key_id` 相符或本身為 `[redacted]` 時才還原被遮罩的 `mac_key`。
+- 網站僅在沿用全域 ACME 目錄時才會繼承 `global.acme_eab` 與 `global.acme_ca_root`。若將 `tls.ca` 覆寫為其他目錄而未指定網站層級的 `eab` 或 `ca_root`，則不使用 EAB 並改用預設的 WebPKI 根憑證庫。
+- `tls { issuer acme { … } }` 支援的子指令為 `dir`（或 `ca`）、`eab`、`email`、`trusted_roots`（或可重複的 `ca_root`）、`preferred_chains`、`disable_http_challenge`、`disable_tlsalpn_challenge` 與 `alt_tlsalpn_port`。其他 `issuer` 模組與未知子指令會被拒絕。
+- 平面 `tls { ca_root … }` 不可與 `issuer acme { trusted_roots … }` 或 `issuer acme { ca_root … }` 混用；平面 `tls` 與 `issuer acme` 之間不可重複宣告 `ca`／`dir`、`eab`、`preferred_chains` 或 `email`／`acme_email`。跨伺服器區塊的重複主機名稱必須具備相同的有效簽發者設定（含挑戰旗標與 `alt_tlsalpn_port`）。
+- 透過 Admin `/load` 修改 `ca`、`eab`、`ca_roots`、`preferred_chains`、`disable_http_challenge`、`disable_tlsalpn_challenge` 或 `alt_tlsalpn_port` 會回傳 `409 restart_required`。
+
+## 🔄 ACME Renewal Information（ARI，RFC 9773）
+
+在 **v0.3.0-alpha.8** 之後的 `main`，Pingclair 會在 ACME 目錄提供 `renewalInfo` 端點時，以未經身分驗證的同來源 HTTPS `GET` 請求為公開憑證輪詢 ARI 資訊：
+
+- 憑證識別碼遵循 RFC 9773 §4.1（`base64url(AKI).base64url(serial)`）。
+- 回應內容以 `suggestedWindow`、選用的 `explanationURL`、`_uniqueIdentifier`、`_selectedTime` 與 `_retryAfter` 欄位儲存於 `<site>.json` 的 `issuer_data.renewal_info`。`explanationURL` 永遠不會被連線抓取；控制字元會被移除、userinfo 會被遮罩，長度上限為 512 位元組。
+- Pingclair 會在 `suggestedWindow` 內均勻隨機選取續期時間（若 `suggestedWindow.start` 已過則立即續期）。後續輪詢若視窗未變，會保留既有的 `_selectedTime`。缺少或無效的 ARI 中繼資料會退回使用 `renewal_window_ratio`。
+- `Retry-After` 接受秒數或 HTTP-date 格式，限制於 `5m` 至 `24h`（省略或無效時預設 `6h`）。
+- 當目錄提供 `renewalInfo` 時，續期訂單會帶入 RFC 9773 §5 的 `replaces` 欄位。若伺服器因 `replaces` 拒絕訂單（例如 `alreadyReplaced`、HTTP `409` 或缺少／不相符的回顯），Pingclair 會記錄警告並省略 `replaces` 重試一次。儲存新憑證後會清除過期的 `renewal_info`。
+- 在 TLS 交握期間若續期或取鎖失敗，Pingclair 會繼續提供尚未過期的既有憑證；背景續期常駐程式不使用此後備機制，讓失敗原因能正常記錄於日誌。
+- 設定 `auto_https off` 時，續期與 ARI 輪詢常駐程式會完全停用，不產生任何對外 ACME 或 ARI 流量。
+
+## 🔒 TLS-ALPN-01 挑戰回應器（RFC 8737）
+
+在 **v0.3.0-alpha.8** 之後的 `main`，公開 ACME 簽發預設先嘗試 **HTTP-01**，失敗時自動退回 **TLS-ALPN-01**（`acme-tls/1`）：
+
+- TLS-ALPN-01 僅適用於 TCP TLS 監聽器（連接埠 443 或 `alt_tlsalpn_port`），絕不用於 QUIC／HTTP/3。萬用字元名稱（`*.`）無法使用 TLS-ALPN-01，仍須使用 DNS-01。
+- 在 `tls { issuer acme { … } }` 內，`disable_http_challenge` 代表僅使用 TLS-ALPN-01，`disable_tlsalpn_challenge` 代表僅使用 HTTP-01。若未設定 DNS-01 卻同時停用兩者，驗證時會被拒絕。
+- 暫時性驗證憑證為自簽憑證，帶有關鍵的 `id-pe-acmeIdentifier` 擴充欄位（`1.3.6.1.5.5.7.1.31`）。`acme-tls/1` 交握會透過 `select_certificate_cb` 停用 session ticket。
+- `alt_tlsalpn_port <port>`（`1` 至 `65535`）會在該連接埠沒有既有 HTTPS 監聽器重疊綁定範圍時，啟動專屬的嚴格 ALPN 回應監聽器。它僅接受 `acme-tls/1`（拒絕缺少、非 `acme-tls/1` 或格式錯誤的 ALPN），不送出 mTLS `CertificateRequest`、略過 `default_sni`、輸出零個 HTTP 位元組、以 TLS `close_notify`（5 秒逾時）關閉連線，並將並行連線數限制在 256。
+- 使用共用儲存後端（`storage s3` 或 `storage redis`）時，作用中挑戰會透過個別網域鎖定寫入 `acme/tls-alpn/<sha256>.json`（15 分鐘 TTL、15 秒正向快取、1 秒負向快取，最多 16 個並行遠端查詢）。清理時會在鎖定下驗證 `keyAuthorization` 的 SHA-256 摘要後才刪除，避免誤刪重疊的新挑戰。
 
 ## 🔐 用戶端憑證
 

@@ -67,30 +67,60 @@ Pingclairfile 接受[指令參考](/zh-TW/reference/directives/)列出的 Caddyf
 - 目前版本不轉送 HTTP request trailers。零中斷的行程重新啟動需要啟用 `pingclair.socket`（`systemd` `LISTEN_FDS` socket activation）；未啟用時會退回一般監聽器綁定。
 - `layer4` 是有界的 TCP 與 UDP 子集，不是完整的 caddy-l4 語法相容性。
 
+## 🕒 已合入 `main`、等待下次發行
+
+下列變更已於 `v0.3.0-alpha.8` 之後合入 `main`，尚未包含於已標記的發行版：
+
+- **ACME External Account Binding 與 `issuer acme`（`#456`／`#425`）：**
+  全域 `acme_eab { key_id; mac_key }`、平面 `tls { eab … }`，以及
+  `tls { issuer acme { … } }` 子集，支援 `[redacted]` 密鑰遮罩與重載時
+  `restart_required` 偵測。
+- **ACME Renewal Information（ARI，RFC 9773，`#458`／`#426`）：**
+  `renewalInfo` 輪詢、`replaces` 訂單關聯與單次無 `replaces` 後備、`Retry-After`
+  上下界（`5m` 至 `24h`，預設 `6h`），以及握手期間續期失敗時保留未過期憑證。
+- **TLS-ALPN-01 挑戰回應器（RFC 8737，`#461`／`#427`）：** 預設 HTTP-01
+  並自動退回 TCP TLS-ALPN-01（`acme-tls/1`），支援 `disable_http_challenge`、
+  `disable_tlsalpn_challenge`、嚴格 ALPN 的專屬 `alt_tlsalpn_port` 回應器，
+  以及共用儲存鎖定與摘要檢查清理。
+- **Layer 4 Linux 透明來源 IP 綁定（`#453`／`#418`）：** 使用
+  `IP_TRANSPARENT`／`IPV6_TRANSPARENT` 與 `IP_BIND_ADDRESS_NO_PORT` 的
+  `proxy_bind transparent`。
+- **Layer 4 多上游集區（`#454`／`#419`）：** 含 `weight` 與 `max_connections`
+  的 `upstream` 集區項目、`lb_policy`（`round_robin`、`least_conn`、`ip_hash`、
+  `random`），以及僅限連線階段的故障轉移。
+- **Layer 4 主動背景健康檢查（`#460`／`#420`）：** TCP 與 64 KiB 上限的
+  HTTP/1.1 探測、`rise`、`fall`、`terminate_on_unhealthy`，以及
+  `l4_upstream_health`／`l4_health_probes_total` 指標。
+- **Layer 4 位元組速率限制與單一來源連線上限（`#455`／`#421`）：**
+  `proxy_upload_rate`、`proxy_download_rate`、`max_connections_per_ip`
+  （`connection_limit`／`429`），以及嚴格的 UDP 僅限 TCP 選項驗證。
+- **HTTP 與代理修正（`#452`／`#207`、`#457`／`#296`、`#459`／`#257`）：**
+  HTTP/2 `103 Early Hints` 轉送、HTTP/1 已知 `Content-Length` 本文逐塊排空串流，
+  以及對未宣告的 HTTP/1 分塊請求 trailers 以 `501` fail-closed 拒絕。
+
 ## 🔌 Layer 4 邊界
 
-Layer 4 監聽器轉送 TCP 串流，並在 `v0.3.0-alpha.8` 之後的 `main` 支援 UDP 資料包（`udp/` 監聽器）。目前限制如下：
+Layer 4 監聽器轉送 TCP 串流，並在 `v0.3.0-alpha.8` 之後的 `main` 支援 UDP 資料包（`udp/` 監聽器）。`v0.3.0-alpha.8` 既有邊界包含：
 
-- UDP 工作階段只支援 `remote_ip` 匹配，不支援 PROXY protocol、動態上游或健康檢查；
+- UDP 工作階段只支援 `remote_ip` 匹配，不支援 PROXY protocol、動態上游、多上游集區、健康檢查、速率限制、單一 IP 上限或 `proxy_bind transparent`；
 - 不支援 TLS termination；
 - `layer4` 不提供萬用字元 SNI 匹配器；
-- 每個區塊只能有一個監聽位址；
-- 每條路由只能有一個靜態或動態上游；
-- 每條路由只能有一個 `proxy` 處理常式；以及
-- 不提供主動健康檢查或加權負載平衡。
+- 每個區塊只能有一個監聽位址；以及
+- 每條路由只能有一個 `proxy` 處理常式。
 
-其餘 caddy-l4 能力（上游集區與主動健康檢查）記錄於
-[#347](https://github.com/dorianverlaine/pingclair/issues/347)。
+多上游集區、`lb_policy`、主動健康檢查、速率限制、單一來源上限與 Linux `proxy_bind transparent` 已合入 `main`，等待下次發行（`#453`、`#454`、`#455`、`#460`）。
 
 ## ⚠️ 其他已知限制
 
-- HTTP/1.1 的已知長度回應會在本文完成時才送出；SSE 路由與
-  `flush_interval -1` 路由仍會串流
-  ([#296](https://github.com/dorianverlaine/pingclair/issues/296))。
-- 未宣告的 HTTP/1 請求尾部欄位會被丟棄，可能遺失 `aws-chunked` 校驗碼
-  ([#257](https://github.com/dorianverlaine/pingclair/issues/257))。
-- 上游 `103 Early Hints` 會到達 HTTP/1.1 與 HTTP/3 用戶端；HTTP/2 路徑仍會丟棄
-  ([#207](https://github.com/dorianverlaine/pingclair/issues/207))。
+- 在 `v0.3.0-alpha.8`，HTTP/1.1 的已知長度回應會在本文完成時才送出（SSE 與
+  `flush_interval -1` 路由仍會串流）。已於 `main` 修正，等待下次發行
+  （`#457`／`#296`）。
+- 在 `v0.3.0-alpha.8`，未宣告的 HTTP/1 請求尾部欄位會被丟棄，可能遺失
+  `aws-chunked` 校驗碼。已於 `main` 修正，等待下次發行：改以 `501` 拒絕未宣告的
+  分塊請求 trailers（`#459`／`#257`）。
+- 在 `v0.3.0-alpha.8`，上游 `103 Early Hints` 會到達 HTTP/1.1 用戶端，HTTP/2
+  路徑會丟棄（HTTP/3 依設計略過）。HTTP/2 路徑已於 `main` 修正，等待下次發行
+  （`#452`／`#207`）。
 - OpenTelemetry tracing 尚未提供，需先完成額外負擔量測
   ([#341](https://github.com/dorianverlaine/pingclair/issues/341))。
 

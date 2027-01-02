@@ -10,7 +10,8 @@ description: Configure public certificates, the internal certificate authority, 
 
 A site block with a public hostname enables HTTPS without a `tls`
 directive: Pingclair obtains a certificate from Let's Encrypt over ACME, answers
-the HTTP-01 challenge on port 80, stores the result, and renews it in the
+the HTTP-01 challenge on port 80 (with TLS-ALPN-01 fallback on TCP port 443 on
+`main` after **v0.3.0-alpha.8**), stores the result, and renews it in the
 background. The other three paths — DNS-01, the internal authority, and
 files you supply — are covered below.
 
@@ -20,7 +21,11 @@ files you supply — are covered below.
   troubleshooting the server:
   `dig +short A example.com`.
 - Ports 80 and 443 reachable from the internet. The HTTP-01 challenge is served
-  on port 80, and the certificate is used on 443.
+  on port 80, and the certificate is used on 443. On `main` after
+  **v0.3.0-alpha.8**, TLS-ALPN-01 (`acme-tls/1`) is also available on TCP
+  port 443 (or a dedicated `alt_tlsalpn_port` configured inside
+  `tls { issuer acme { … } }`) when port 80 is closed; wildcard names still
+  require DNS-01. See [TLS-ALPN-01 challenge responder](/guides/tls-tuning/#-tls-alpn-01-challenge-responder-rfc-8737).
 - An email address for the ACME account. It must be a real mailbox: Let's
   Encrypt refuses the reserved example domains, and the issuance fails with
   `contact email has forbidden domain "example.com"`.

@@ -801,8 +801,21 @@ Syntax:   layer4 {
                   @name <matcher> ...
                   route [@name ...] {
                       proxy [<address>] [{
-                          upstream <address>
+                          upstream <address> [weight <n>] [max_connections <n>]
+                          lb_policy round_robin|least_conn|ip_hash|random
+                          health_check {
+                              interval <duration>
+                              timeout <duration>
+                              rise <count>
+                              fall <count>
+                              http_path <path>
+                              http_host <host>
+                              http_status <code>
+                              http_body <substr>
+                              terminate_on_unhealthy
+                          }
                           proxy_protocol v1|v2
+                          proxy_bind transparent
                       }]
                   }
               }
@@ -835,23 +848,33 @@ Listener options:
 | Option | Default | Behavior |
 | --- | --- | --- |
 | `max_connections` | `1024` | Concurrent sessions for this listener, from 1 through 4096. A process-wide ceiling of 4096 also applies. |
+| `max_connections_per_ip` | disabled | Concurrent sessions per canonicalized client IP on TCP listeners (`1`–`4096`, at most `max_connections`; `main` after `v0.3.0-alpha.8`). Refusals record outcome `connection_limit` (status `429`). |
 | `preread_timeout` | `30s` | Maximum time to classify a connection before closing it. |
 | `preread_buffer_size` | `16k` | Maximum retained ClientHello bytes. |
 | `proxy_connect_timeout` | `60s` | Total upstream connection budget. |
 | `proxy_timeout` | `600s` | Maximum inactivity between reads or writes. |
 | `proxy_buffer_size` | `16k` | Capacity of each relay direction. |
 | `proxy_half_close` | `off` | Permit independent EOF propagation with `on`. |
+| `proxy_upload_rate` | disabled | Client-to-upstream byte rate limit on TCP listeners (bytes/s, optional binary `k`/`m`/`g`; `main` after `v0.3.0-alpha.8`). |
+| `proxy_download_rate` | disabled | Upstream-to-client byte rate limit on TCP listeners (bytes/s, optional binary `k`/`m`/`g`; `main` after `v0.3.0-alpha.8`). |
 | `proxy_protocol` | disabled | Enable inbound HAProxy PROXY protocol v1/v2 parsing on TCP listeners (`v0.3.0-alpha.8`). Accepts `allow`, `timeout` (default `5s`), and `fallback_policy require`. |
 | `trusted_proxies` | none | Trusted peer ranges for inbound `proxy_protocol`: `[static] <ip\|cidr\|private_ranges>...` or `cloudflare [{ interval <d>; timeout <d> }]` (`v0.3.0-alpha.8`). Layer 4 never inherits HTTP `global.trusted_proxies`. |
 | `log` | disabled | One unnamed session-access logger. |
 
 Durations use nginx stream syntax, including a bare integer in seconds.
-Buffer sizes use binary `k` and `m` units.
+Buffer sizes use binary `k` and `m` units; byte rates also accept binary `g`.
 
-`proxy` accepts one static host and port (positional or via `upstream`) or one
-`dynamic a` source, and optional `proxy_protocol v1|v2` to emit HAProxy PROXY
-v1/v2 headers before replaying preread client bytes (excluding PROXY headers
-from `l4_bytes_total` and `upstream_bytes_sent`). A dynamic source accepts
+`proxy` accepts one static host and port (positional or via `upstream`), a
+multi-upstream pool of static `upstream <addr> [weight <n>] [max_connections <n>]`
+entries (or block form) with `lb_policy` (`round_robin`, `least_conn`,
+`ip_hash`, or `random`) and optional active `health_check` (`main` after
+`v0.3.0-alpha.8`), or one `dynamic a` source. It also accepts optional
+`proxy_protocol v1|v2` to emit HAProxy PROXY v1/v2 headers before replaying
+preread client bytes (excluding PROXY headers from `l4_bytes_total` and
+`upstream_bytes_sent`), and `proxy_bind transparent` on Linux TCP listeners
+(`IP_TRANSPARENT`/`IPV6_TRANSPARENT`, `IP_BIND_ADDRESS_NO_PORT` on IPv4,
+`CAP_NET_ADMIN`/`CAP_NET_RAW`, and policy routing; `main` after
+`v0.3.0-alpha.8`). Pool failover is connect-only. A dynamic source accepts
 `name`, `port`, `resolvers`, `versions`, `valid`, `stale`, and `allow_ip`. A
 static hostname is resolved at load or reload; `dynamic a` refreshes DNS in the
 background. `tls sni`, static `proxy` hostnames, and `dynamic a` `name` fields
@@ -870,12 +893,18 @@ session cap, `proxy_timeout` as the per-client idle timeout, and
 `proxy_buffer_size` as the datagram size limit (at most 65507 bytes). UDP listeners share a separate process-wide ceiling of 4096 sessions, and both
 the Pingclairfile and JSON default `proxy_timeout` to `30s` on them. Validation refuses `tls`
 matchers, `preread_timeout`, `preread_buffer_size`, `proxy_connect_timeout`,
-`proxy_half_close`, `proxy_protocol`, `trusted_proxies`, and `dynamic a` on a
-UDP listener, in both the Pingclairfile and JSON. See
+`proxy_half_close`, `proxy_upload_rate`, `proxy_download_rate`,
+`max_connections_per_ip`, `proxy_protocol`, `trusted_proxies`,
+`proxy_bind transparent`, `dynamic a`, upstream pools, `lb_policy`, and
+`health_check` on a UDP listener, in both the Pingclairfile and JSON
+(`validate_udp_options` and `PreparedUdp::prepare`). See
 [Relay UDP datagrams](/guides/layer4/#-relay-udp-datagrams).
 
-Boundaries: no TLS termination, wildcard SNI matching, multiple upstreams,
-health checks, or weighted balancing. This is not full caddy-l4 syntax compatibility.
+Boundaries: no TLS termination or wildcard SNI matching. UDP relay,
+`proxy_bind transparent`, upstream pools with `lb_policy`, active
+`health_check`, `proxy_upload_rate`, `proxy_download_rate`, and
+`max_connections_per_ip` are on `main` after `v0.3.0-alpha.8`. This is not
+full caddy-l4 syntax compatibility.
 
 ```caddyfile
 {
@@ -1355,8 +1384,14 @@ carry an earlier client's identity. `lb_try_duration` limits how long after the
 request arrived a new attempt may start; it does not terminate an active response.
 
 An upstream `103 Early Hints` reaches an HTTP/1.1 client before the final
-response. The HTTP/2 path drops interim responses inside the proxy library
-(`pingora-core 0.9.0`), and the HTTP/3 path skips them by design.
+response. On `v0.3.0-alpha.8`, the HTTP/2 path drops interim responses inside
+`pingora-core 0.9.0`; on `main` after `v0.3.0-alpha.8`, a vendored
+`pingora-core` patch forwards HTTP/2 `1xx` responses (ignoring `101` and late
+`1xx`, stripping connection-specific headers). The HTTP/3 path skips them by
+design. On `main` after `v0.3.0-alpha.8`, HTTP/1 `Content-Length` proxied
+bodies also flush after every chunk while preserving `Content-Length`, and
+undeclared HTTP/1 chunked request trailers fail closed with `501` and close
+the connection.
 
 A `502` or `504` that Pingclair generates itself carries
 `Proxy-Status: pingclair; error=…`, on the built-in error path. Custom `handle_errors` responses omit it too;
@@ -1499,10 +1534,24 @@ hostname receives a certificate from Let's Encrypt automatically.
 | `tls <email>` | Sets the ACME account email and keeps automatic issuance. |
 | `tls { auto }` | Obtains a public certificate over ACME and renews it, which is also the default for a public name (including `tls { dns … }` and blocks that only tune options like `http3 off`). |
 
-The block also accepts `acme_email` (or `email`), `ca`, `ca_root`,
-`preferred_chains`, `http3`, `default_sni`, `client_auth`,
+The block also accepts `acme_email` (or `email`), `ca`, `eab`, `ca_root`,
+`preferred_chains`, `issuer acme`, `http3`, `default_sni`, `client_auth`,
 `renewal_window_ratio`, and the DNS-01 options (`dns`, `resolvers`, `dns_ttl`,
 `propagation_delay`, `propagation_timeout`, `dns_challenge_override_domain`).
+
+On `main` after **v0.3.0-alpha.8**, `eab <key_id> <mac_key>` configures
+RFC 8555 §7.3.4 External Account Binding (padded or unpadded base64url
+`mac_key`, masked as `[redacted]` in Admin reads and `Debug` output). The
+Caddy-standard `issuer acme { … }` block accepts `dir` (or `ca`), `email`,
+`eab`, `trusted_roots` (or repeatable `ca_root`), `preferred_chains`,
+`disable_http_challenge`, `disable_tlsalpn_challenge`, and `alt_tlsalpn_port`
+(`1`–`65535`). Challenge options (`disable_http_challenge`,
+`disable_tlsalpn_challenge`, `alt_tlsalpn_port`) belong inside `issuer acme`
+only. Bare `tls { issuer acme }` enables automatic public issuance when no
+`cert`/`key` or `internal` is set. Public ACME uses HTTP-01 with TCP
+TLS-ALPN-01 (`acme-tls/1`) fallback by default (`*.` wildcards still require
+DNS-01). See [TLS: what you can tune](/guides/tls-tuning/#-acme-external-account-binding-and-issuer-acme)
+for ARI (RFC 9773), TLS-ALPN-01, and `alt_tlsalpn_port` behavior.
 
 `ca <directory_url>` overrides the global `acme_ca` directory URL for this site,
 and `ca_root <pem_file>` (repeatable) overrides the global `acme_ca_root`
@@ -1578,14 +1627,23 @@ Refusals:
   `DYLD_*`, `GLIBC_TUNABLES`), shell/loader/resolver/OpenSSL, and
   interpreter-injection environment variables. An unknown provider name is
   refused by name.
-- `protocols`, `ciphers`, `curves`, `alpn`, `on_demand`, `key_type`, `issuer`,
-  and the other Caddy options not listed above are refused by name. On-demand
-  issuance is a non-goal: certificate names are fixed when configuration loads,
-  and client handshakes never trigger issuance for unconfigured hostnames.
+- `protocols`, `ciphers`, `curves`, `alpn`, `on_demand`, `key_type`,
+  `issuer` modules other than `acme`, and the other Caddy options not listed
+  above are refused by name. On-demand issuance is a non-goal: certificate names
+  are fixed when configuration loads, and client handshakes never trigger
+  issuance for unconfigured hostnames.
 - `acme_ca` and `tls { ca }` require an HTTPS URL with no embedded userinfo
   credentials.
-- `tls internal` cannot be combined with `auto`, an ACME email, `ca`, `ca_root`,
-  `preferred_chains`, DNS-01 options, or certificate files.
+- `tls internal` cannot be combined with `auto`, an ACME email, `ca`, `eab`,
+  `ca_root`, `preferred_chains`, `issuer`, `disable_http_challenge`,
+  `disable_tlsalpn_challenge`, `alt_tlsalpn_port`, DNS-01 options, or
+  certificate files.
+- Flat `ca_root` cannot be mixed with `issuer acme { trusted_roots … }` or
+  `issuer acme { ca_root … }`; duplicate `ca`/`dir`, `eab`,
+  `preferred_chains`, or `email`/`acme_email` across flat `tls` and
+  `issuer acme` are refused; disabling both HTTP-01 and TLS-ALPN-01 without
+  DNS-01 is refused; and duplicate hostnames must agree on effective ACME issuer
+  and challenge settings.
 - A TLS site with no usable certificate source (including `tls.auto` under
   global `auto_https off`, or `tls.auto` without a valid public DNS hostname) is
   refused.
@@ -1714,6 +1772,7 @@ Caddy nests under `servers { … }` are accepted there.
 | --- | --- | --- |
 | `acme_ca` | `acme_ca <directory_url>` | Default HTTPS ACME directory URL (defaults to Let's Encrypt production). Accounts and certificates are isolated per directory URL. |
 | `acme_ca_root` | `acme_ca_root <pem_file>` | PEM bundle of root certificates that replaces the default WebPKI trust store when connecting to the ACME server. |
+| `acme_eab` | `acme_eab { key_id <id>; mac_key <key> }` | Default RFC 8555 §7.3.4 External Account Binding credentials (`main` after `v0.3.0-alpha.8`). `mac_key` is padded or unpadded base64url and masked as `[redacted]`. Inherited only by sites staying on the global ACME directory. |
 | `acme_dns` | `acme_dns <provider> …` | Global DNS-01 credentials; the same providers as a site `tls { dns … }` block ([DNS-01 providers](https://github.com/dorianverlaine/pingclair/blob/main/docs/dns01-providers.md)). |
 | `preferred_chains` | `preferred_chains smallest \| { root_common_name <names...> \| any_common_name <names...> }` | Selects a preferred alternate chain when the ACME server returns `Link: <...>; rel="alternate"` headers; falls back to the default chain when none matches. |
 | `client_ip_headers` | `client_ip_headers <field> ...` | Ordered client-identity sources, also supported inside `servers`; only trusted peers may supply them. |

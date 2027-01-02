@@ -55,7 +55,7 @@ http://:8080 {
 
 - 不存在的設定路徑、物件鍵或陣列索引回應 `200` 與 JSON `null`，並附 ETag。寫入不存在的路徑仍可能失敗，診斷會指出最近的父層。
 - 設定讀取附帶路徑限定的 `Etag`。設定寫入可帶相同路徑的 `If-Match`，過期時回應 `412` 並保留原設定；沒有 `If-Match` 是無條件寫入。此規則不擴充至 `/load` 或 `/adapt`。
-- 讀取以 `[redacted]` 遮蔽管理 token、DNS 憑證、Basic Auth 雜湊，以及機密標頭或 FastCGI env 值。機密標頭包括 `Authorization`、`Proxy-Authorization`、`Cookie`、`Set-Cookie`，及名稱含 `api-key`、`token`、`secret` 或 `password` 的欄位。
+- 讀取以 `[redacted]` 遮蔽管理 token、DNS 憑證、ACME EAB `mac_key`（`acme_eab` 與 `eab`，`v0.3.0-alpha.8` 之後的 `main`）、Basic Auth 雜湊，以及機密標頭或 FastCGI env 值。機密標頭包括 `Authorization`、`Proxy-Authorization`、`Cookie`、`Set-Cookie`，及名稱含 `api-key`、`token`、`secret` 或 `password` 的欄位。對 `acme_eab` 與 `eab` 而言，預留位置還原僅在 `key_id` 與執行中的值相符或本身為 `[redacted]` 時才保留原 `mac_key`。
 - 儲存的真實值不變，透過路徑寫入可原地修改。`/load` 與 `POST /config` 拒絕把 `[redacted]` 當成機密重新載入；請先還原真實值。
 - 重載期間仍可讀取，每個請求使用授權它的同一份已發布世代。寫入與其他重載競爭時可能得到 `409`，條件寫入也可能得到 `412`；重新讀取並驗證授權後再試。
 
@@ -66,6 +66,7 @@ http://:8080 {
 - 新增、移除或移動監聽位址。
 - 新增 TLS 主機名稱或改變憑證拓撲。
 - 修改啟動時固定的全域政策，包括 `metrics` 與 `trusted_proxies`。
+- 修改 ACME 簽發者或挑戰選項（`ca`、`eab`、`ca_roots`、`preferred_chains`、`disable_http_challenge`、`disable_tlsalpn_challenge`、`alt_tlsalpn_port`），或 Layer 4 的 `proxy_upload_rate`、`proxy_download_rate`、`max_connections_per_ip`（`v0.3.0-alpha.8` 之後的 `main`）。
 - 在允許 session resumption 的監聽器啟用雙向 TLS。
 
 從空設定啟動的行程是例外：Unix 上第一次 `/load` 可加入明文 HTTP 監聽器。TLS 與 HTTP/3 需從檔案啟動。全域行程日誌等可重載選項不受上述啟動政策限制。
