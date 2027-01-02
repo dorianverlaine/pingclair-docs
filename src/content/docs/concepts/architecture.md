@@ -106,7 +106,9 @@ account for them before deployment.
 
 | Area | Behavior in v0.3.0-alpha.8 |
 | --- | --- |
-| Trailers | Request trailers are not forwarded on any protocol. A request that declares them is answered `501` before the response starts; an HTTP/3 stream whose response has already started is reset instead. An upstream response that advertises trailers keeps its status and body; the trailer fields are dropped. |
+| Trailers | Request trailers are not forwarded on any protocol. A request that declares them is answered `501` before the response starts; an HTTP/3 stream whose response has already started is reset instead. On `main` after `v0.3.0-alpha.8`, undeclared HTTP/1 chunked request trailers (and HTTP-chunked `x-amz-trailer` requests) also fail closed with `501` and close the connection instead of being discarded. An upstream response that advertises trailers keeps its status and body; the trailer fields are dropped. |
+| Informational responses (`1xx`) | On `v0.3.0-alpha.8`, `103 Early Hints` reaches HTTP/1.1 clients. On `main` after `v0.3.0-alpha.8`, HTTP/2 forwards `1xx` responses as well via a vendored `pingora-core` patch (ignoring `101` and late `1xx`, stripping connection-specific headers). HTTP/3 skips them by design. |
+| Known-length HTTP/1 streaming | On `main` after `v0.3.0-alpha.8`, HTTP/1 `Content-Length` proxied bodies flush after each written chunk while preserving `Content-Length` intact (via a vendored `pingora-core` backport). |
 | `CONNECT` | A usable `host:port` target receives `405` with `Allow`; a target without a usable port receives `400`. HTTP/1.1 closes after refusal. |
 | FastCGI | `php_fastcgi` works on every protocol, HTTP/3 included. |
 

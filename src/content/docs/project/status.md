@@ -123,33 +123,67 @@ Important boundaries:
 - The Layer 4 block is a bounded TCP and UDP subset. It is not full caddy-l4
   syntax compatibility.
 
+## 🕒 On `main` pending the next release
+
+The changes below merged on `main` after `v0.3.0-alpha.8` and are not yet part
+of a tagged release:
+
+- **ACME External Account Binding and `issuer acme` (`#456` / `#425`):**
+  global `acme_eab { key_id; mac_key }`, flat `tls { eab … }`, and the
+  `tls { issuer acme { … } }` subset with `[redacted]` secret masking and
+  `restart_required` reload detection.
+- **ACME Renewal Information (ARI, RFC 9773, `#458` / `#426`):** `renewalInfo`
+  polling, `replaces` order linking with one-shot fallback, `Retry-After`
+  clamping (`5m`–`24h`, default `6h`), and unexpired-certificate fallback
+  during handshake renewal failures.
+- **TLS-ALPN-01 challenge responder (RFC 8737, `#461` / `#427`):** default
+  HTTP-01 with TCP TLS-ALPN-01 (`acme-tls/1`) fallback, `disable_http_challenge`,
+  `disable_tlsalpn_challenge`, dedicated strict-ALPN `alt_tlsalpn_port`
+  responder, and shared-storage locked digest-checked cleanup.
+- **Layer 4 Linux transparent source-IP binding (`#453` / `#418`):**
+  `proxy_bind transparent` using `IP_TRANSPARENT`/`IPV6_TRANSPARENT` and
+  `IP_BIND_ADDRESS_NO_PORT`.
+- **Layer 4 multi-upstream pools (`#454` / `#419`):** `upstream` pool entries
+  with `weight` and `max_connections`, `lb_policy` (`round_robin`,
+  `least_conn`, `ip_hash`, `random`), and connect-only failover.
+- **Layer 4 active background health checks (`#460` / `#420`):** TCP and
+  bounded 64 KiB HTTP/1.1 probes, `rise`, `fall`, `terminate_on_unhealthy`, and
+  `l4_upstream_health` / `l4_health_probes_total` metrics.
+- **Layer 4 byte-rate limits and per-source caps (`#455` / `#421`):**
+  `proxy_upload_rate`, `proxy_download_rate`, `max_connections_per_ip`
+  (`connection_limit` / `429`), and strict TCP-only UDP validation.
+- **HTTP and proxy fixes (`#452` / `#207`, `#457` / `#296`, `#459` / `#257`):**
+  HTTP/2 `103 Early Hints` forwarding, HTTP/1 known-`Content-Length` per-chunk
+  streaming flush, and fail-closed `501` rejection for undeclared HTTP/1
+  chunked request trailers.
+
 ## 🔌 Layer 4 boundaries
 
 Layer 4 listeners relay TCP streams and, on `main` after `v0.3.0-alpha.8`, UDP
-datagrams (`udp/` listeners). Current limits include:
+datagrams (`udp/` listeners). Limits that remain on `v0.3.0-alpha.8` include:
 
 - UDP sessions use `remote_ip` matching only, with no PROXY protocol, dynamic
-  upstreams, or health checks;
+  upstreams, pools, health checks, rate limits, per-IP caps, or `proxy_bind transparent`;
 - no TLS termination;
 - no wildcard SNI matcher in `layer4`;
-- one listener address per block;
-- one static or dynamic upstream per route;
-- one `proxy` handler per route; and
-- no active health checks or weighted balancing.
+- one listener address per block; and
+- one `proxy` handler per route.
 
-Remaining caddy-l4 capabilities (upstream pools and active health checks) are
-tracked in
-[#347](https://github.com/dorianverlaine/pingclair/issues/347).
+Multi-upstream pools, `lb_policy`, active health checks, rate limits, per-source
+caps, and Linux `proxy_bind transparent` are on `main` pending the next release
+(`#453`, `#454`, `#455`, `#460`).
 
 ## ⚠️ Other known limitations
 
-- A response body with a declared length is flushed at completion on HTTP/1.1.
-  SSE routes and `flush_interval -1` routes are streamed
-  ([#296](https://github.com/dorianverlaine/pingclair/issues/296)).
-- An undeclared HTTP/1 request trailer is discarded, which can lose an
-  `aws-chunked` checksum ([#257](https://github.com/dorianverlaine/pingclair/issues/257)).
-- An upstream `103 Early Hints` reaches HTTP/1.1 and HTTP/3 clients. The
-  HTTP/2 path still drops it ([#207](https://github.com/dorianverlaine/pingclair/issues/207)).
+- In `v0.3.0-alpha.8`, a response body with a declared length is flushed at
+  completion on HTTP/1.1 (SSE and `flush_interval -1` routes stream). Fixed on
+  `main` pending the next release (`#457` / `#296`).
+- In `v0.3.0-alpha.8`, an undeclared HTTP/1 request trailer is discarded, which
+  can lose an `aws-chunked` checksum. Fixed on `main` pending the next release
+  by rejecting undeclared chunked request trailers with `501` (`#459` / `#257`).
+- In `v0.3.0-alpha.8`, an upstream `103 Early Hints` reaches HTTP/1.1
+  clients while the HTTP/2 path drops it (HTTP/3 skips interim responses by
+  design). Fixed on HTTP/2 on `main` pending the next release (`#452` / `#207`).
 - OpenTelemetry tracing remains unshipped pending an overhead measurement
   ([#341](https://github.com/dorianverlaine/pingclair/issues/341)).
 

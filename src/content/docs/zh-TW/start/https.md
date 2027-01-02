@@ -8,12 +8,12 @@ description: 為公開網域名稱取得憑證、發布內部憑證，或使用�
 
 📌 下方 TLS 範例使用目前工作目錄的 `./certs/`；請放入自己的憑證、配對金鑰或用戶端 CA 檔案。驗證也會讀取這些檔案。
 
-位址是公開網域名稱的網站區塊，不寫 `tls` 指令也會有 HTTPS：Pingclair 會透過 ACME 向 Let's Encrypt 申請憑證，在 80 連接埠回應 HTTP-01 驗證，把結果存起來，並在背景自動續期。另外三種取得憑證的方式——DNS-01、本機憑證授權單位，以及你自己提供的檔案——在下面分別說明，連同各自的前提條件。
+位址是公開網域名稱的網站區塊，不寫 `tls` 指令也會有 HTTPS：Pingclair 會透過 ACME 向 Let's Encrypt 申請憑證，在 80 連接埠回應 HTTP-01 驗證（在 **v0.3.0-alpha.8** 之後的 `main`，支援於 TCP 443 連接埠自動退回 TLS-ALPN-01），把結果存起來，並在背景自動續期。另外三種取得憑證的方式——DNS-01、本機憑證授權單位，以及你自己提供的檔案——在下面分別說明，連同各自的前提條件。
 
 ## 🧾 開始之前
 
 - 一個解析到這台主機的網域名稱。怪罪伺服器之前先檢查一下：`dig +short A example.com`。
-- 80 與 443 連接埠能從網際網路連到。HTTP-01 驗證在 80 連接埠上提供，憑證則用在 443。
+- 80 與 443 連接埠能從網際網路連到。HTTP-01 驗證在 80 連接埠上提供，憑證則用在 443。在 **v0.3.0-alpha.8** 之後的 `main`，當 80 連接埠關閉時也可使用 TCP 443 連接埠的 TLS-ALPN-01（`acme-tls/1`），或在 `tls { issuer acme { … } }` 內指定專屬 `alt_tlsalpn_port`；萬用字元名稱仍須使用 DNS-01。見 [TLS-ALPN-01 挑戰回應器](/zh-TW/guides/tls-tuning/#-tls-alpn-01-挑戰回應器rfc-8737)。
 - ACME 帳號用的 email 地址。它必須是真實的信箱：Let's Encrypt 會拒絕保留的範例網域，簽發會以 `contact email has forbidden domain "example.com"` 失敗。
 
 下面的設定會取代服務執行的 `/etc/Pingclair/Pingclairfile`。重載前請先驗證；[快速開始](/zh-TW/start/quickstart/)示範了這個流程，[以服務方式執行](/zh-TW/start/service/)則說明重載。

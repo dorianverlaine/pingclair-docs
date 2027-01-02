@@ -71,7 +71,121 @@ Three sources, all shown on the [HTTPS page](/start/https/):
 | Your own files | `tls { cert … key … }` | Certificates issued elsewhere. |
 
 Renewal runs in the background. The global `renewal_window_ratio` option sets
-how early it starts, as a fraction of each certificate's lifetime.
+how early it starts, as a fraction of each certificate's lifetime, when no ARI
+schedule is available.
+
+## 🔑 ACME External Account Binding and `issuer acme`
+
+On `main` after **v0.3.0-alpha.8**, Pingclair supports RFC 8555 §7.3.4 External
+Account Binding (EAB) for ACME authorities such as ZeroSSL or private CAs, as
+well as the Caddy-standard `tls { issuer acme { … } }` subset:
+
+```caddyfile
+{
+    acme_eab {
+        key_id my-key-id
+        mac_key <base64url-hmac-key>
+    }
+}
+
+example.com {
+    tls {
+        issuer acme {
+            dir https://acme.example.test/directory
+            email ops@example.test
+            eab site-key-id <base64url-hmac-key>
+            trusted_roots /etc/ssl/acme-root.pem
+            preferred_chains smallest
+            disable_http_challenge
+            alt_tlsalpn_port 8443
+        }
+    }
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+- Global `acme_eab` accepts a block with `key_id` and `mac_key` only (both
+  required, no positional arguments, no duplicates).
+- Flat `tls { eab <key_id> <mac_key> }` and `tls { issuer acme { eab <key_id> <mac_key> } }`
+  share identical parsing and validation rules.
+- `mac_key` must be padded or unpadded base64url (standard `+`/`/` base64,
+  empty values, whitespace, malformed padding, non-canonical trailing bits, and
+  literal `[redacted]` placeholders are rejected without echoing key material).
+- `acme_eab.mac_key` and `tls.eab.mac_key` are masked as `[redacted]` in `Debug`
+  output and Admin API reads. Admin updates only restore a redacted `mac_key`
+  when `key_id` matches the running `key_id` or is itself `[redacted]`.
+- Sites inherit `global.acme_eab` and `global.acme_ca_root` only when staying on
+  the global ACME directory. Overriding `tls.ca` to another directory without
+  site `eab` or `ca_root` uses no EAB and default WebPKI roots.
+- Supported `tls { issuer acme { … } }` subdirectives are `dir` (or `ca`),
+  `eab`, `email`, `trusted_roots` (or repeatable `ca_root`), `preferred_chains`,
+  `disable_http_challenge`, `disable_tlsalpn_challenge`, and `alt_tlsalpn_port`.
+  Other `issuer` modules and unknown subdirectives are refused.
+- Flat `tls { ca_root … }` cannot be mixed with `issuer acme { trusted_roots … }`
+  or `issuer acme { ca_root … }`. Duplicate `ca`/`dir`, `eab`,
+  `preferred_chains`, or `email`/`acme_email` across flat `tls` and `issuer acme`
+  are refused. Duplicate hostnames across server blocks must share the same
+  effective issuer settings (including challenge flags and `alt_tlsalpn_port`).
+- Changing `ca`, `eab`, `ca_roots`, `preferred_chains`, `disable_http_challenge`,
+  `disable_tlsalpn_challenge`, or `alt_tlsalpn_port` through Admin `/load`
+  returns `409 restart_required`.
+
+## 🔄 ACME Renewal Information (ARI, RFC 9773)
+
+On `main` after **v0.3.0-alpha.8**, Pingclair polls the ACME directory's
+`renewalInfo` endpoint (when advertised) for public certificates using
+unauthenticated same-origin HTTPS `GET` requests:
+
+- Certificate identifiers follow RFC 9773 §4.1 (`base64url(AKI).base64url(serial)`).
+- Responses are stored under `issuer_data.renewal_info` in `<site>.json` using
+  `suggestedWindow`, optional `explanationURL`, `_uniqueIdentifier`,
+  `_selectedTime`, and `_retryAfter`. `explanationURL` is never fetched;
+  control characters are stripped, userinfo is redacted, and length is capped
+  at 512 bytes.
+- Pingclair chooses a uniformly random renewal time inside `suggestedWindow`
+  (or renews immediately when `suggestedWindow.start` is in the past). If the
+  window has not changed on a subsequent poll, the existing `_selectedTime` is
+  preserved. When ARI metadata is absent or invalid, renewal falls back to
+  `renewal_window_ratio`.
+- `Retry-After` accepts delta-seconds or HTTP-date values, clamped to `5m`–`24h`
+  (defaulting to `6h` when omitted or invalid).
+- Replacement orders include RFC 9773 §5 `replaces` when the directory
+  advertises `renewalInfo`. If the server rejects `replaces` (for example,
+  `alreadyReplaced`, HTTP `409`, or a missing/mismatched echo), Pingclair logs
+  a warning and retries once without `replaces`. Storing a replacement clears
+  stale `renewal_info`.
+- During TLS handshakes, if renewal or lock acquisition fails, Pingclair
+  continues serving an existing unexpired certificate. The background renewal
+  daemon does not mask failures with that fallback so renewal errors remain
+  visible in logs.
+- Setting `auto_https off` disables the renewal and ARI polling daemon with zero
+  outbound ACME or ARI requests.
+
+## 🔒 TLS-ALPN-01 challenge responder (RFC 8737)
+
+On `main` after **v0.3.0-alpha.8**, public ACME issuance tries **HTTP-01**
+first and falls back to **TLS-ALPN-01** (`acme-tls/1`) automatically:
+
+- TLS-ALPN-01 runs on TCP TLS listeners only (port 443 or `alt_tlsalpn_port`),
+  never on QUIC/HTTP/3. Wildcard names (`*.`) cannot use TLS-ALPN-01 and still
+  require DNS-01.
+- Inside `tls { issuer acme { … } }`, `disable_http_challenge` selects
+  TLS-ALPN-01 only, and `disable_tlsalpn_challenge` selects HTTP-01 only.
+  Disabling both without configuring DNS-01 is refused during validation.
+- Ephemeral validation certificates are self-signed with the critical
+  `id-pe-acmeIdentifier` extension (`1.3.6.1.5.5.7.1.31`). Session tickets are
+  disabled on `acme-tls/1` handshakes via `select_certificate_cb`.
+- `alt_tlsalpn_port <port>` (`1`–`65535`) starts a dedicated strict-ALPN
+  responder listener when no HTTPS listener already binds an overlapping scope on
+  that port. It accepts `acme-tls/1` only (rejecting missing or non-`acme-tls/1`
+  ALPN and malformed framing), sends no mTLS `CertificateRequest`, skips
+  `default_sni`, writes zero HTTP bytes, closes with TLS `close_notify` (5 s
+  timeout), and caps concurrency at 256 connections.
+- With shared storage (`storage s3` or `storage redis`), active challenges are
+  written to `acme/tls-alpn/<sha256>.json` (15-minute TTL, 15 s positive cache,
+  1 s negative cache, max 16 concurrent remote lookups) under a per-domain lock.
+  Cleanup verifies the stored SHA-256 digest of `keyAuthorization` under that
+  lock before deleting so an overlapping newer challenge is preserved.
 
 ## 🔐 Client certificates
 

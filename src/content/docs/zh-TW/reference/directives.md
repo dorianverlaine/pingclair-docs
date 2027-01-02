@@ -558,8 +558,21 @@ Syntax:   layer4 {
                   @name <matcher> ...
                   route [@name ...] {
                       proxy [<address>] [{
-                          upstream <address>
+                          upstream <address> [weight <n>] [max_connections <n>]
+                          lb_policy round_robin|least_conn|ip_hash|random
+                          health_check {
+                              interval <duration>
+                              timeout <duration>
+                              rise <count>
+                              fall <count>
+                              http_path <path>
+                              http_host <host>
+                              http_status <code>
+                              http_body <substr>
+                              terminate_on_unhealthy
+                          }
                           proxy_protocol v1|v2
+                          proxy_bind transparent
                       }]
                   }
               }
@@ -590,23 +603,32 @@ Context:  global options
 | 選項 | 預設值 | 行為 |
 | --- | --- | --- |
 | `max_connections` | `1024` | 此監聽器的並行工作階段，範圍 1 至 4096；另受行程上限 4096 限制。 |
+| `max_connections_per_ip` | 停用 | TCP 監聽器上每個正規化用戶端 IP 的並行工作階段上限（`1` 至 `4096`，不得超過 `max_connections`；`v0.3.0-alpha.8` 之後的 `main`）。拒絕時記錄結果 `connection_limit`（狀態碼 `429`）。 |
 | `preread_timeout` | `30s` | 分類連線的最長時間，逾時後關閉。 |
 | `preread_buffer_size` | `16k` | 保留的 ClientHello 位元組上限。 |
 | `proxy_connect_timeout` | `60s` | 連接上游的總時間。 |
 | `proxy_timeout` | `600s` | 讀寫之間允許的最長閒置時間。 |
 | `proxy_buffer_size` | `16k` | 每個轉送方向的緩衝容量。 |
 | `proxy_half_close` | `off` | 設為 `on` 時，兩個方向可獨立傳播 EOF。 |
+| `proxy_upload_rate` | 停用 | TCP 監聽器用戶端往上游的位元組速率上限（位元組／秒，選用二進位 `k`／`m`／`g`；`v0.3.0-alpha.8` 之後的 `main`）。 |
+| `proxy_download_rate` | 停用 | TCP 監聽器上游往用戶端的位元組速率上限（位元組／秒，選用二進位 `k`／`m`／`g`；`v0.3.0-alpha.8` 之後的 `main`）。 |
 | `proxy_protocol` | 停用 | 在 TCP 監聽器啟用入站 HAProxy PROXY protocol v1/v2 解析（`v0.3.0-alpha.8`）。接受 `allow`、`timeout`（預設 `5s`）與 `fallback_policy require`。 |
 | `trusted_proxies` | 無 | 入站 `proxy_protocol` 的受信任對端範圍：`[static] <ip\|cidr\|private_ranges>...` 或 `cloudflare [{ interval <d>; timeout <d> }]`（`v0.3.0-alpha.8`）。Layer 4 不會繼承 HTTP `global.trusted_proxies`。 |
 | `log` | 停用 | 一個未命名的工作階段存取記錄器。 |
 
 時間使用 nginx stream 語法，單獨整數代表秒數。緩衝大小使用二進位的 `k` 與
-`m` 單位。
+`m` 單位；位元組速率另支援二進位的 `g`。
 
-`proxy` 接受一個靜態 host 與 port（寫在位置參數或 `upstream`）或一個 `dynamic a`
-來源，並支援選用的 `proxy_protocol v1|v2` 在重播預讀用戶端位元組前送出
+`proxy` 接受一個靜態 host 與 port（寫在位置參數或 `upstream`）、由靜態
+`upstream <addr> [weight <n>] [max_connections <n>]`（或區塊形式）組成並搭配
+`lb_policy`（`round_robin`、`least_conn`、`ip_hash` 或 `random`）與選用主動
+`health_check` 的多上游集區（`v0.3.0-alpha.8` 之後的 `main`），或一個 `dynamic a`
+來源。此外支援選用的 `proxy_protocol v1|v2` 在重播預讀用戶端位元組前送出
 HAProxy PROXY v1／v2 標頭（代理產生的標頭不計入 `l4_bytes_total` 與
-`upstream_bytes_sent`）。動態來源接受 `name`、`port`、`resolvers`、`versions`、
+`upstream_bytes_sent`），以及在 Linux TCP 監聽器上使用 `proxy_bind transparent`
+（`IP_TRANSPARENT`／`IPV6_TRANSPARENT`、IPv4 上的 `IP_BIND_ADDRESS_NO_PORT`、
+`CAP_NET_ADMIN`／`CAP_NET_RAW` 與策略路由；`v0.3.0-alpha.8` 之後的 `main`）。
+集區故障轉移僅限連線階段。動態來源接受 `name`、`port`、`resolvers`、`versions`、
 `valid`、`stale` 與 `allow_ip`。靜態主機名稱在載入或重新載入時解析；`dynamic a`
 會在背景重新整理 DNS。`tls sni`、靜態 `proxy` 主機名稱與 `dynamic a` 的
 `name` 會將有效的 Unicode IDN 在載入時正規化為小寫 ASCII A-label（`xn--...`），
@@ -620,10 +642,16 @@ UDP 監聽器（`udp/:5353 { … }`）只依 `remote_ip` 路由，上游必須�
 並以 `max_connections` 作為同時工作階段上限、`proxy_timeout` 作為每個用戶端的閒置逾時、
 `proxy_buffer_size` 作為資料包大小上限（最大 65507 位元組）。UDP 監聽器共用另一個獨立的全程序 4096 個工作階段上限，Pingclairfile 與 JSON 中其 `proxy_timeout` 預設為 `30s`。
 在 UDP 監聽器上，無論 Pingclairfile 或 JSON，驗證都會拒絕 `tls` 匹配器、`preread_timeout`、
-`preread_buffer_size`、`proxy_connect_timeout`、`proxy_half_close`、`proxy_protocol`、
-`trusted_proxies` 與 `dynamic a`。見[轉送 UDP 資料包](/zh-TW/guides/layer4/#-轉送-udp-資料包)。
+`preread_buffer_size`、`proxy_connect_timeout`、`proxy_half_close`、
+`proxy_upload_rate`、`proxy_download_rate`、`max_connections_per_ip`、
+`proxy_protocol`、`trusted_proxies`、`proxy_bind transparent`、`dynamic a`、
+多上游集區、`lb_policy` 與 `health_check`（`validate_udp_options` 與
+`PreparedUdp::prepare`）。見[轉送 UDP 資料包](/zh-TW/guides/layer4/#-轉送-udp-資料包)。
 
-邊界：不支援 TLS 終止、萬用字元 SNI 比對、多個上游、健康檢查或加權負載平衡。這不是完整的 caddy-l4 語法相容性。
+邊界：不支援 TLS 終止或萬用字元 SNI 比對。UDP 轉送、`proxy_bind transparent`、搭配
+`lb_policy` 的多上游集區、主動 `health_check`、`proxy_upload_rate`、
+`proxy_download_rate` 與 `max_connections_per_ip` 位於 `v0.3.0-alpha.8` 之後的
+`main`。這不是完整的 caddy-l4 語法相容性。
 
 ```caddyfile
 {
@@ -972,7 +1000,7 @@ Context:  site block, handle, route
 
 逾時設定寫在 `transport http` 區塊中：`connect_timeout`（Caddy 的 `dial_timeout`）、`first_byte_timeout`（Caddy 的 `response_header_timeout`）、`read_timeout` 與 `write_timeout`。在同一個 `transport http` 區塊內，`proxy_protocol v1|v2` 會在每次建立上游 TCP 連線之後、進入 TLS 交握與任何 HTTP 資料之前送出 HAProxy PROXY 協定標頭，並以接受連線的下游客戶端與監聽器位址作為來源與目的欄位。啟用 `proxy_protocol` 時會停用上游連線池複用，確保後續請求不會沿用前一個客戶端的連線身分。`lb_try_duration` 限制請求抵達後多久之內還能開始新的嘗試；它不會切斷已在進行中的回應。
 
-上游的 `103 Early Hints` 會在最終回應之前送達 HTTP/1.1 用戶端；HTTP/2 路徑會由代理程式庫（`pingora-core 0.9.0`）丟棄過渡回應，HTTP/3 路徑則依設計略過。
+上游的 `103 Early Hints` 會在最終回應之前送達 HTTP/1.1 用戶端。在 `v0.3.0-alpha.8`，HTTP/2 路徑會由代理程式庫（`pingora-core 0.9.0`）丟棄過渡回應；在 `v0.3.0-alpha.8` 之後的 `main`，內建修補的 `pingora-core` 會轉送 HTTP/2 `1xx` 回應（忽略 `101` 與遲到的 `1xx`，並移除連線專屬標頭）。HTTP/3 路徑依設計略過。在 `v0.3.0-alpha.8` 之後的 `main`，HTTP/1 `Content-Length` 代理本文也會在每個區塊寫入後立即排空並保留 `Content-Length`，且未宣告的 HTTP/1 分塊請求 trailers 會以 fail-closed 方式回應 `501` 並關閉連線。
 
 Pingclair 自己產生的 `502` 或 `504` 會帶有 `Proxy-Status: pingclair; error=…`，因此可以與後端送出的回應區分。一旦上游可能已經看到請求，自動重試只會重複冪等的方法。
 
@@ -1078,7 +1106,9 @@ Context:  site block
 | `tls <email>` | 設定 ACME 帳號的電子郵件，並保留自動簽發。 |
 | `tls { auto }` | 透過 ACME 取得公開憑證並續期，這也是公開名稱的預設行為（包含 `tls { dns … }`，以及只調整 `http3 off` 等選項的區塊）。 |
 
-區塊也接受 `acme_email`（或 `email`）、`ca`、`ca_root`、`preferred_chains`、`http3`、`default_sni`、`client_auth`、`renewal_window_ratio`，以及 DNS-01 選項（`dns`、`resolvers`、`dns_ttl`、`propagation_delay`、`propagation_timeout`、`dns_challenge_override_domain`）。
+區塊也接受 `acme_email`（或 `email`）、`ca`、`eab`、`ca_root`、`preferred_chains`、`issuer acme`、`http3`、`default_sni`、`client_auth`、`renewal_window_ratio`，以及 DNS-01 選項（`dns`、`resolvers`、`dns_ttl`、`propagation_delay`、`propagation_timeout`、`dns_challenge_override_domain`）。
+
+在 **v0.3.0-alpha.8** 之後的 `main`，`eab <key_id> <mac_key>` 設定 RFC 8555 §7.3.4 External Account Binding（含或不含填充的 base64url `mac_key`，在 Admin 讀取與 `Debug` 輸出中遮罩為 `[redacted]`）。Caddy 標準的 `issuer acme { … }` 區塊接受 `dir`（或 `ca`）、`email`、`eab`、`trusted_roots`（或可重複的 `ca_root`）、`preferred_chains`、`disable_http_challenge`、`disable_tlsalpn_challenge` 與 `alt_tlsalpn_port`（`1` 至 `65535`）。挑戰選項（`disable_http_challenge`、`disable_tlsalpn_challenge`、`alt_tlsalpn_port`）僅可寫在 `issuer acme` 區塊內。未設定 `cert`／`key` 或 `internal` 時，裸 `tls { issuer acme }` 會自動啟用公開 ACME 簽發。公開 ACME 預設使用 HTTP-01，並自動退回 TCP TLS-ALPN-01（`acme-tls/1`）；`*.` 萬用字元仍須使用 DNS-01。ARI（RFC 9773）、TLS-ALPN-01 與 `alt_tlsalpn_port` 細節見 [TLS：可以調整什麼](/zh-TW/guides/tls-tuning/#-acme-external-account-binding-與-issuer-acme)。
 
 `ca <directory_url>` 會為此網站覆寫全域 `acme_ca` 目錄 URL；`ca_root <pem_file>`（可重複指定）會以自訂 PEM 信任根覆寫全域 `acme_ca_root`，在連線至 ACME 伺服器時取代預設的 WebPKI 根憑證庫。`preferred_chains` 會覆寫此網站的全域憑證鏈偏好。未設定 `cert`/`key` 或 `internal` 時，指定 `ca`、`ca_root` 或 `preferred_chains` 會自動保持 ACME 簽發啟用。
 
@@ -1098,9 +1128,10 @@ ACME 帳號與已簽發憑證會依目錄 URL 分開存放於 `<store>/acme/<iss
 
 - 裸的 `tls`——沒有參數也沒有區塊——會被拒絕，Caddy 也拒絕它：它什麼都沒有指名，而帶主機名稱的站台位址本來就會自動取得 HTTPS。請寫 `tls internal`、`tls <cert> <key>`、`tls <email>` 或 `tls { … }` 區塊。
 - `dns` 接受 `cloudflare`、`alidns`、`dnspod`、`route53`、`digitalocean`、`hetzner`、`desec`、`duckdns`、`rfc2136` 與 `exec`。每個供應商有自己的位置參數或區塊設定；憑證與限制見 [DNS-01 供應商](https://github.com/dorianverlaine/pingclair/blob/main/docs/dns01-providers.md)。自 `v0.3.0-alpha.8` 起，DNS-01 預設會等待傳播（初始延遲 `2s`、逾時 `120s`，查詢 `1.1.1.1` 與 `8.8.8.8`；設定 `propagation_timeout 0s` 可關閉輪詢），且 `dns exec` 會封鎖 `PINGCLAIR_DNS01_*`、`CERTBOT_*`、`PATH`、動態連結器（`LD_*`、`DYLD_*`、`GLIBC_TUNABLES`）、shell／loader／resolver／OpenSSL 與直譯器注入環境變數。未知的供應商名稱會以名稱拒絕。
-- `protocols`、`ciphers`、`curves`、`alpn`、`on_demand`、`key_type`、`issuer`，以及上面沒有列出的其他 Caddy 選項，都會被指名拒絕。隨需（on-demand）簽發並非本專案目標：憑證名稱在載入設定時即固定，用戶端握手不會為未設定的主機名稱觸發簽發。
+- `protocols`、`ciphers`、`curves`、`alpn`、`on_demand`、`key_type`、`acme` 以外的 `issuer` 模組，以及上面沒有列出的其他 Caddy 選項，都會被指名拒絕。隨需（on-demand）簽發並非本專案目標：憑證名稱在載入設定時即固定，用戶端握手不會為未設定的主機名稱觸發簽發。
 - `acme_ca` 與 `tls { ca }` 必須使用 HTTPS URL，且不得內嵌 userinfo 憑證資訊。
-- `tls internal` 不能與 `auto`、ACME 電子郵件、`ca`、`ca_root`、`preferred_chains`、DNS-01 選項或憑證檔一起使用。
+- `tls internal` 不能與 `auto`、ACME 電子郵件、`ca`、`eab`、`ca_root`、`preferred_chains`、`issuer`、`disable_http_challenge`、`disable_tlsalpn_challenge`、`alt_tlsalpn_port`、DNS-01 選項或憑證檔一起使用。
+- 平面 `ca_root` 不可與 `issuer acme { trusted_roots … }` 或 `issuer acme { ca_root … }` 混用；平面 `tls` 與 `issuer acme` 之間不可重複宣告 `ca`／`dir`、`eab`、`preferred_chains` 或 `email`／`acme_email`；未設定 DNS-01 時不可同時停用 HTTP-01 與 TLS-ALPN-01；重複主機名稱必須具備相同的有效 ACME 簽發者與挑戰設定。
 - 沒有可用憑證來源的 TLS 網站（包含在全域 `auto_https off` 下使用 `tls.auto`，或缺少合法公開 DNS 主機名稱的 `tls.auto`）會被拒絕。
 - 沒有名稱的網站或 `_` 網站上的憑證檔會被拒絕。
 
@@ -1199,6 +1230,7 @@ http://:8080 {
 | --- | --- | --- |
 | `acme_ca` | `acme_ca <directory_url>` | 預設 HTTPS ACME 目錄 URL（預設為 Let's Encrypt 正式環境）。帳號與憑證依目錄 URL 隔離。 |
 | `acme_ca_root` | `acme_ca_root <pem_file>` | PEM 根憑證組合檔案，連線至 ACME 伺服器時取代預設的 WebPKI 信任根庫。 |
+| `acme_eab` | `acme_eab { key_id <id>; mac_key <key> }` | 預設的 RFC 8555 §7.3.4 External Account Binding 憑證（`v0.3.0-alpha.8` 之後的 `main`）。`mac_key` 為含或不含填充的 base64url，並遮罩為 `[redacted]`；僅供沿用全域 ACME 目錄的網站繼承。 |
 | `acme_dns` | `acme_dns <provider> …` | 全域 DNS-01 憑證；供應商與網站的 `tls { dns … }` 區塊相同（[DNS-01 供應商](https://github.com/dorianverlaine/pingclair/blob/main/docs/dns01-providers.md)）。 |
 | `preferred_chains` | `preferred_chains smallest \| { root_common_name <names...> \| any_common_name <names...> }` | 當 ACME 伺服器回傳 `Link: <...>; rel="alternate"` 標頭時選擇偏好的備選憑證鏈；無符合項目時退回預設鏈。 |
 | `client_ip_headers` | `client_ip_headers <field> ...` | 依序查詢的用戶端身分來源，也可放在 `servers`；只有受信任對端可提供。 |
